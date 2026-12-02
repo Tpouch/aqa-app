@@ -6,9 +6,9 @@ import { t } from "../../i18n/dict";
 export function lastSendText(last: NotifyLast | null, nowSec: number): { tone: "good" | "bad" | null; text: string } {
   if (!last) return { tone: null, text: t().alerts.nothingSent };
   const when = alertDate(last.at, nowSec);
-  return last.ok
-    ? { tone: "good", text: t().alerts.sentOk(when) }
-    : { tone: "bad", text: `${t().alerts.sentFailed(when)}${last.error ? ` · ${last.error}` : ""}` };
+  if (last.ok) return { tone: "good", text: t().alerts.sentOk(when) };
+  const why = last.error ? ` · ${last.error}` : "";
+  return { tone: "bad", text: `${t().alerts.sentFailed(when)}${why}` };
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";

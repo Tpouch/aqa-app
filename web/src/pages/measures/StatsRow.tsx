@@ -24,17 +24,20 @@ export function StatsRow({ def, stats, span, period }: {
   const avgBand = stats ? bandOf(def, stats.avg) : null;
   const maxBand = stats ? bandOf(def, stats.max.v) : null;
   const value = (v: number | undefined) => fmt(v, def.decimals);
+  let minSub = "\u00a0"; // keeps the row's height while loading
+  if (stats) minSub = when(stats.min.ts, span);
+  else if (stats === null) minSub = t().measures.noReading;
   return (
     <dl className={`ms-stats${def.alertLabel ? "" : " three"}`}>
       <div>
         <dt className="label-caps">Min</dt>
         <dd className="ms-stat-value">{value(stats?.min.v)}</dd>
-        <dd className="ms-stat-sub">{stats ? when(stats.min.ts, span) : stats === null ? t().measures.noReading : "\u00a0"}</dd>
+        <dd className="ms-stat-sub">{minSub}</dd>
       </div>
       <div>
         <dt className="label-caps">{t().measures.average}</dt>
         <dd className="ms-stat-value">{value(stats?.avg)}</dd>
-        <dd className={`ms-stat-sub${avgBand ? ` tone-${avgBand.tone}` : ""}`}>{avgBand ? t().measures.zone(avgBand.word) : " "}</dd>
+        <dd className={avgBand ? `ms-stat-sub tone-${avgBand.tone}` : "ms-stat-sub"}>{avgBand ? t().measures.zone(avgBand.word) : " "}</dd>
       </div>
       <div>
         <dt className="label-caps">Max</dt>

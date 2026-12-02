@@ -47,7 +47,9 @@ export function Gauge({ metric, device, stale, editing, lifted, first, last, onO
   const segments = gaugeSegments(def, scale);
   const dot = v === null ? null : point(gaugeAngle(scale, v));
   const value = v === null ? "—" : fmt(v, def.decimals);
-  const label = `${def.label} ${v === null ? t().mobile.noReading : `${value} ${def.unit}`}${band ? `, ${band.word}` : ""}${stale ? t().mobile.stale : ""}`;
+  const reads = v === null ? t().mobile.noReading : `${value} ${def.unit}`;
+  const zone = band ? `, ${band.word}` : "";
+  const label = `${def.label} ${reads}${zone}${stale ? t().mobile.stale : ""}`;
 
   const body = (
     <>

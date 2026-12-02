@@ -57,3 +57,11 @@ export function localizeReport(r: DeviceReport): DeviceReport {
     alerts: { ...r.alerts, by_kind: r.alerts.by_kind.map(localizeAlert) },
   };
 }
+
+/** Wi-Fi strength of a board: its word and the class that colours it. */
+export function signalLevel(rssi: number): [label: string, className: string] {
+  const w = t().card.signal;
+  if (rssi < -80) return [w.weak, "tone-warn"];
+  if (rssi < -70) return [w.medium, "muted"];
+  return [w.good, "tone-good"];
+}

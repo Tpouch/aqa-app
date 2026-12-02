@@ -6,7 +6,7 @@ import { firmwareFor } from "../../firmware";
 import { ago, dateTime, duration, usePoll } from "../../util";
 import type { Send } from "../device/DevicePage";
 import { t } from "../../i18n/dict";
-import { commandLabel, commandState } from "../../i18n/vocab";
+import { commandLabel, commandState, signalLevel } from "../../i18n/vocab";
 import { neverSeen, waiting } from "../../rooms";
 import { getLang } from "../../i18n/lang";
 
@@ -82,8 +82,7 @@ export function CardPage({ id, device, commands, commandsError, reload, send, no
               }}>
                 <label htmlFor="cp-ota-select">{t().card.update}</label>
                 <select id="cp-ota-select" className="input" value={otaVersion} onChange={(e) => setOtaVersion(e.target.value)} disabled={!images.length}>
-                  <option value="">{images.length ? t().card.pickVersion
-                    : firmware.error && !firmware.data ? t().card.firmwareListDown : t().card.noFirmware}</option>
+                  <option value="">{otaPlaceholder(images.length > 0, Boolean(firmware.error) && !firmware.data)}</option>
                   {images.map((f) => <option key={f.version} value={f.version}>{f.version}</option>)}
                 </select>
                 <Button type="submit" variant="primary" disabled={!otaVersion || busy !== null} loading={busy === "ota"}>{t().card.install}</Button>
@@ -110,42 +109,57 @@ export function CardPage({ id, device, commands, commandsError, reload, send, no
           </p>
 
           <h3 className="label-caps cp-sub">{t().card.inProgress}{active.length > 0 && ` (${active.length})`}</h3>
-          {!commands && commandsError ? <LoadError message={commandsError} /> : !commands ? <Skeleton height={60} /> : active.length === 0 ? <p className="muted small">{t().card.noPending}</p> : (
-            <ul className="cp-active">
-              {active.map((c) => {
-                const st = commandState(c.state);
-                const pct = c.state === "in_progress" ? c.progress : 0;
-                return (
-                  <li key={c.id}>
-                    <div className="cp-active-top">
-                      <span>{commandLabel(c.type)}{c.type === "ota" && ` ${String(c.params.version)}`}</span>
-                      {c.state === "in_progress" && c.progress > 0 && <span className="tone-warn">{c.progress} %</span>}
-                    </div>
-                    {c.state === "in_progress" && c.progress > 0 && (
-                      <div className="cp-bar" role="progressbar" aria-valuenow={c.progress} aria-valuemin={0} aria-valuemax={100} aria-label={t().card.progress}>
-                        <div style={{ width: `${pct}%` }} />
-                      </div>
-                    )}
-                    <div className="cp-active-sub muted">
-                      <span className={st.tone ? `tone-${st.tone}` : undefined}>{st.label}</span>
-                      <span>{t().card.created(ago(c.created_at, now))}{c.detail && ` · ${c.detail}`}</span>
-                      {c.state === "pending" && (
-                        <Button size="sm" variant="ghost" onClick={() => api.cancelCommand(id, c.id).then(
-                          () => { toast("good", t().card.cancelled); reload(); },
-                          (e: Error) => toast("bad", e.message))}>{t().card.cancel}</Button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <ActiveCommands id={id} active={active} loaded={commands !== undefined} error={commandsError} reload={reload} now={now} />
         </div>
 
         <Journal events={journal.data?.events} error={journal.error} now={now} />
       </div>
     </div>
   );
+}
+
+// Commands not finished yet, with their progress; pending ones can be cancelled.
+function ActiveCommands({ id, active, loaded, error, reload, now }: Readonly<{
+  id: string; active: CommandRow[]; loaded: boolean; error: string | null; reload: () => void; now: number;
+}>) {
+  const toast = useToast();
+  if (!loaded) return error ? <LoadError message={error} /> : <Skeleton height={60} />;
+  if (active.length === 0) return <p className="muted small">{t().card.noPending}</p>;
+  return (
+    <ul className="cp-active">
+      {active.map((c) => {
+        const st = commandState(c.state);
+        const pct = c.state === "in_progress" ? c.progress : 0;
+        return (
+          <li key={c.id}>
+            <div className="cp-active-top">
+              <span>{commandLabel(c.type)}{c.type === "ota" && ` ${String(c.params.version)}`}</span>
+              {c.state === "in_progress" && c.progress > 0 && <span className="tone-warn">{c.progress} %</span>}
+            </div>
+            {c.state === "in_progress" && c.progress > 0 && (
+              <div className="cp-bar" role="progressbar" aria-valuenow={c.progress} aria-valuemin={0} aria-valuemax={100} aria-label={t().card.progress}>
+                <div style={{ width: `${pct}%` }} />
+              </div>
+            )}
+            <div className="cp-active-sub muted">
+              <span className={st.tone ? `tone-${st.tone}` : undefined}>{st.label}</span>
+              <span>{t().card.created(ago(c.created_at, now))}{c.detail && ` · ${c.detail}`}</span>
+              {c.state === "pending" && (
+                <Button size="sm" variant="ghost" onClick={() => api.cancelCommand(id, c.id).then(
+                  () => { toast("good", t().card.cancelled); reload(); },
+                  (e: Error) => toast("bad", e.message))}>{t().card.cancel}</Button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function otaPlaceholder(hasImages: boolean, listDown: boolean): string {
+  if (hasImages) return t().card.pickVersion;
+  return listDown ? t().card.firmwareListDown : t().card.noFirmware;
 }
 
 // A list that never loaded: say so rather than leave a skeleton forever.
@@ -176,7 +190,7 @@ function StatusBlocks({ device: d }: { device: DeviceSummary }) {
   }
   const w = t().card;
   if (!s) return <p className="muted small cp-empty">{w.noStatus}</p>;
-  const signal = s.rssi < -80 ? [w.signal.weak, "tone-warn"] : s.rssi < -70 ? [w.signal.medium, "muted"] : [w.signal.good, "tone-good"];
+  const signal = signalLevel(s.rssi);
   const sensors: [boolean, string][] = [
     [s.sensors.temperature, w.tempHum], [s.sensors.co2 !== null, s.sensors.co2 ?? "CO₂"],
     [s.sensors.pm, "PM2.5"], [s.sensors.sound, w.sound],

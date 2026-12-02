@@ -55,8 +55,9 @@ export function bandRanges(bands: readonly Band[], unit: string): string[] {
       return prev?.inclusive ? w.over(lo, unit) : w.andOver(lo, unit);
     }
     const to = `${frNum(b.to)} ${unit}`;
-    if (!prev || prev.to === null) return b.inclusive ? w.upTo(to) : w.lessThan(to);
-    return w.between(frNum(prev.to), to);
+    const prevTo = prev?.to ?? null;
+    if (prevTo === null) return b.inclusive ? w.upTo(to) : w.lessThan(to);
+    return w.between(frNum(prevTo), to);
   });
 }
 

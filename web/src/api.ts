@@ -41,6 +41,12 @@ function withSendError<T extends { last: { error: string | null } | null }>(s: T
   return s.last?.error ? { ...s, last: { ...s.last, error: sendError(s.last.error) } } : s;
 }
 
+// "?before=…&before_id=…": the page of alert history older than a row.
+function pageQuery(before?: number, beforeId?: number): string {
+  if (before === undefined) return "";
+  return beforeId === undefined ? `?before=${before}` : `?before=${before}&before_id=${beforeId}`;
+}
+
 export const api = {
   session: () => request<{ authenticated: boolean }>("GET", "/api/v1/session"),
   login: (password: string) => request<{ authenticated: boolean }>("POST", "/api/v1/session", { password }),
@@ -83,7 +89,7 @@ export const api = {
   resetAlertRules: () => request<{ rules: AlertRule[] }>("POST", "/api/v1/alert-rules/reset").then((r) => ({ rules: r.rules.map(localizeAlert) })),
   alerts: (id: string, before?: number, beforeId?: number) =>
     request<{ open: AlertRow[]; history: AlertRow[] }>(
-      "GET", `/api/v1/devices/${id}/alerts${before === undefined ? "" : `?before=${before}${beforeId === undefined ? "" : `&before_id=${beforeId}`}`}`)
+      "GET", `/api/v1/devices/${id}/alerts${pageQuery(before, beforeId)}`)
       .then((r) => ({ open: r.open.map(localizeAlert), history: r.history.map(localizeAlert) })),
 
   notify: () => request<NotifySettings>("GET", "/api/v1/notify").then(withSendError),

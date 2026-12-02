@@ -13,7 +13,7 @@ const RULES: [RegExp, (...m: string[]) => string][] = [
 export function serverError(message: string): string {
   if (getLang() !== "en") return message;
   for (const [re, write] of RULES) {
-    const m = message.match(re);
+    const m = re.exec(message);
     if (m) return write(...m.slice(1));
   }
   return message;
@@ -36,7 +36,7 @@ const SEND_RULES: [RegExp, (...m: string[]) => string][] = [
 export function sendError(message: string): string {
   if (getLang() !== "en") return message;
   for (const [re, write] of SEND_RULES) {
-    const m = message.match(re);
+    const m = re.exec(message);
     if (m) return write(...m.slice(1));
   }
   return message;

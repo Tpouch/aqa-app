@@ -109,10 +109,10 @@ function CompareLine({ c }: { c: Comparison | null }) {
   if (!c.trend) return <p className="rp-cmp">{c.text}</p>;
   // "Mieux que la semaine dernière : 6 % du temps…" / "Better than last week: 6%…"
   // → marked head, plain rest.
-  const m = c.text.match(/\s?:\s/);
-  const cut = m?.index ?? -1;
-  const head = cut > 0 ? c.text.slice(0, cut) : c.text;
-  const rest = cut > 0 ? c.text.slice(cut + m![0].length) : "";
+  const m = /\s?:\s/.exec(c.text);
+  const split = m !== null && m.index > 0;
+  const head = split ? c.text.slice(0, m.index) : c.text;
+  const rest = split ? c.text.slice(m.index + m[0].length) : "";
   const tr = TREND[c.trend];
   return (
     <p className="rp-cmp">

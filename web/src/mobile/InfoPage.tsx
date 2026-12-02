@@ -11,7 +11,7 @@ export function InfoPage({ device, now, onLogout }: { device: DeviceSummary; now
     [w.state, device.online
       ? <span className="tone-good"><span aria-hidden>● </span>{w.online}</span>
       : <span><span aria-hidden>○ </span>{w.offline}</span>],
-    [w.lastContact, device.last_seen !== null ? ago(device.last_seen, now) : w.never],
+    [w.lastContact, device.last_seen === null ? w.never : ago(device.last_seen, now)],
     [w.lastReading, device.latest ? ago(device.latest.ts, now) : w.none],
   ];
   if (st) {

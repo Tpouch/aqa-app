@@ -26,7 +26,8 @@ export function duration(seconds: number): string {
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   const u = t().time;
-  return d ? `${d} ${u.d} ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+  if (d) return `${d} ${u.d} ${h} h`;
+  return h ? `${h} h ${m} min` : `${m} min`;
 }
 
 export const nowS = () => Math.floor(Date.now() / 1000);

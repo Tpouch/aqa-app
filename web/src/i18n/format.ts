@@ -8,9 +8,11 @@ function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat | Intl.Relativ
 ): T {
   const loc = locale();
   const key = `${kind}|${loc}|${JSON.stringify(opts)}`;
-  let f = cache.get(key) as T | undefined;
-  if (!f) cache.set(key, (f = make(loc)));
-  return f;
+  const hit = cache.get(key) as T | undefined;
+  if (hit) return hit;
+  const made = make(loc);
+  cache.set(key, made);
+  return made;
 }
 
 export const dateFmt = (opts: Intl.DateTimeFormatOptions) => cached("d", opts, (l) => new Intl.DateTimeFormat(l, opts));

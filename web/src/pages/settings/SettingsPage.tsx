@@ -11,6 +11,7 @@ import type { Send } from "../device/DevicePage";
 import { deleteBody, deletedToast } from "./deleteText";
 import { calibrationFrom } from "./calibration";
 import { t } from "../../i18n/dict";
+import { signalLevel } from "../../i18n/vocab";
 
 const WIFI_MIN_FIRMWARE = "2.1.0";
 
@@ -149,8 +150,7 @@ function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const [error, setError] = useState<string | null>(null);
   const s = device.status;
   const supported = versionAtLeast(s?.firmware_version, WIFI_MIN_FIRMWARE);
-  const sig = t().card.signal;
-  const signal = s ? (s.rssi < -80 ? [sig.weak, "tone-warn"] : s.rssi < -70 ? [sig.medium, "muted"] : [sig.good, "tone-good"]) : null;
+  const signal = s ? signalLevel(s.rssi) : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

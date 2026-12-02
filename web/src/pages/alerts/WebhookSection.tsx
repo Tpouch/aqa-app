@@ -3,7 +3,8 @@ import { api } from "../../api";
 import { Button, Field, Skeleton, useToast } from "../../components/ui";
 import { usePoll } from "../../util";
 import type { WebhookSettings } from "../../../../server/src/types";
-import { lastSendText, randomSecret } from "./notify";
+import { LastSend } from "./LastSend";
+import { randomSecret } from "./notify";
 import { t } from "../../i18n/dict";
 import { getLang } from "../../i18n/lang";
 
@@ -134,7 +135,6 @@ export function WebhookSection({ now }: { now: number }) {
   }
 
   const dirty = !!form && !!saved && Object.keys(patch(form, saved)).length > 0;
-  const status = saved ? lastSendText(saved.last, now) : null;
 
   return (
     <section className="al-notify" aria-labelledby="al-webhook-title">
@@ -178,11 +178,7 @@ export function WebhookSection({ now }: { now: number }) {
             <Button type="submit" variant="primary" size="sm" loading={busy === "save"} disabled={!dirty || busy !== null}>{t().alerts.saveCap}</Button>
             <Button type="button" size="sm" onClick={onTest} loading={busy === "test"} disabled={busy !== null}>{t().alerts.sendTestCap}</Button>
           </div>
-          <p className="al-notify-status small" aria-live="polite">
-            <span className="muted">{t().alerts.lastSend}</span>
-            {status?.tone && <span className={`tone-${status.tone}`} aria-hidden>{status.tone === "good" ? "● " : "▲ "}</span>}
-            <span className={status?.tone === "bad" ? "tone-bad" : status?.tone ? undefined : "muted"}>{status?.text}</span>
-          </p>
+          <LastSend last={saved.last} now={now} />
         </form>
       )}
     </section>

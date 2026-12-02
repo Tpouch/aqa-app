@@ -14,7 +14,8 @@ export function stepFor(seconds: number): number {
 }
 
 export function stepLabel(step: number): string {
-  return step >= 86400 ? `${step / 86400} ${t().time.d}` : step >= 3600 ? `${step / 3600} h` : `${step / 60} min`;
+  if (step >= 86400) return `${step / 86400} ${t().time.d}`;
+  return step >= 3600 ? `${step / 3600} h` : `${step / 60} min`;
 }
 
 export type Columns = { xs: number[] } & Record<Metric, (number | null)[]>;

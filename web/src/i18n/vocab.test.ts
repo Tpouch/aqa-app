@@ -8,7 +8,6 @@ import { alertAdvice, alertLabel, commandLabel, commandState, localizeAlert, loc
 
 const mem = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 afterEach(() => setLang("fr", mem));
-const sp = (s: string) => s.replace(/ /g, " ").replace(/ (?=\d)/g, " ");
 
 describe("shared vocabulary", () => {
   it("French passes the server's words through", () => {
@@ -78,6 +77,5 @@ describe("shared vocabulary", () => {
       latest: { co2: 1500, pm25: 3, temp: 21, hum: 50, snd: 10 } } as never;
     expect(roomState(d)).toEqual({ tone: "bad", word: "CO₂ bad" });
     expect(roomState({ ...(d as object), online: false } as never).word).toBe("offline");
-    void sp;
   });
 });

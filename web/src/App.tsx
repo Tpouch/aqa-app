@@ -87,6 +87,12 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   return <WebShell devices={devices} list={list} device={device} onDevice={setChosen} onLogout={logout} now={now} />;
 }
 
+// Browser tab title: "Réglages · Salon · AQA".
+function pageTitle(tab: Tab, deviceName: string | undefined): string {
+  if (tab === "ajouter") return `${tabLabel(tab)} · AQA`;
+  return deviceName ? `${tabLabel(tab)} · ${deviceName} · AQA` : "AQA";
+}
+
 function WebShell({ devices, list, device, onDevice, onLogout, now }: {
   devices: ReturnType<typeof usePoll<{ devices: DeviceSummary[]; unknown: UnknownDevice[] }>>;
   list: DeviceSummary[];
@@ -100,7 +106,7 @@ function WebShell({ devices, list, device, onDevice, onLogout, now }: {
   const [selection, setSelection] = useSelection();
 
   useEffect(() => {
-    document.title = tab === "ajouter" ? `${tabLabel(tab)} · AQA` : device ? `${tabLabel(tab)} · ${device.name} · AQA` : "AQA";
+    document.title = pageTitle(tab, device?.name);
   }, [tab, device]);
 
   const onPendingChange = useCallback((n: number) => setPending(n), []);

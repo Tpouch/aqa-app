@@ -24,20 +24,21 @@ afterAll(() => setLang("fr", mem));
 // Accents, and French words that never appear in the English copy.
 const FRENCH = /[éèàùâêîôûç]|\b(le|la|les|des|une|pour|avec|aucun|aucune|carte|mesures?|jamais|réglages)\b/i;
 // Text only: attribute values that are data (ids, URLs) are not copy.
-const text = (html: string) => html.replace(/<[^>]*>/g, " ");
+const text = (html: string) => html.replaceAll(/<[^<>]*>/g, " ");
 const ariaLabels = (html: string) => [...html.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]).join(" ");
-const check = (html: string) => {
+/** The first French word a screen shows, or null. */
+const frenchIn = (html: string): string | null => {
   // The language switch names French in French, on purpose (lang="fr").
-  const own = html.replace(/<button[^>]*lang="fr"[^>]*>.*?<\/button>/gs, "");
+  const own = html.replaceAll(/<button[^>]*lang="fr"[^>]*>.*?<\/button>/gs, "");
   const visible = `${text(own)} ${ariaLabels(own)}`;
-  expect(visible.match(FRENCH)?.[0] ?? null).toBeNull();
+  return FRENCH.exec(visible)?.[0] ?? null;
 };
 
 const board = {
   id: "aqa-24A160B3C8F0", name: "Office", created_at: 0, last_seen: 900, online: true, status_at: 900,
   latest: { ts: 900, co2: 950, pm25: 4, temp: 21.5, hum: 45, snd: 30 }, sound_calibration: null, open_alerts: 1,
   status: {
-    firmware_version: "2.1.0", hardware_version: 1, uptime_s: 3600, boot_count: 3, rssi: -75, ssid: "home", ip: "10.0.0.2",
+    firmware_version: "2.1.0", hardware_version: 1, uptime_s: 3600, boot_count: 3, rssi: -75, ssid: "home", ip: "192.0.2.10",
     queue: { pending: 2, dropped: 1 }, free_heap: 120000, geohash: "u09tv",
     sensors: { temperature: true, co2: "SCD41", pm: true, sound: false },
   },
@@ -58,22 +59,22 @@ const report = {
 } as unknown as DeviceReport;
 
 describe("no French left in English mode", () => {
-  it("login", () => check(renderToStaticMarkup(<Login onLogin={() => {}} />)));
-  it("sidebar", () => check(renderToStaticMarkup(
+  it("login", () => expect(frenchIn(renderToStaticMarkup(<Login onLogin={() => {}} />))).toBeNull());
+  it("sidebar", () => expect(frenchIn(renderToStaticMarkup(
     <Sidebar devices={[board, { ...board, id: "aqa-000000000002", name: "Den", online: false }]} device={board} onDevice={() => {}} tab="mesures"
              selection={{ view: "grid", metric: "co2", grid: ["co2", "temp"], compare: null, smoothing: "smooth" }} onSelection={() => {}}
-             pending={1} alerts={1} unknown={1} onLogout={() => {}} now={1000} />)));
-  it("measures banner", () => check(renderToStaticMarkup(
+             pending={1} alerts={1} unknown={1} onLogout={() => {}} now={1000} />))).toBeNull());
+  it("measures banner", () => expect(frenchIn(renderToStaticMarkup(
     <Banner headRef={createRef()} title="CO₂" subtitle="Rolling 24 h" range={{ kind: "preset", seconds: 86400 }}
             onRange={() => {}} today="2026-11-24" view="single" onView={() => {}} onCsv={() => {}} csvDisabled={false}
-            smoothing="band" onSmoothing={() => {}} compare={{ choices: [{ id: "b", name: "Den" }], current: null, note: null, onPick: () => {} }} />)));
-  it("report", () => check(renderToStaticMarkup(<ReportView report={localizeReport(report)} />)));
-  it("board page", () => check(renderToStaticMarkup(
-    <CardPage id={board.id} device={board} commands={[]} commandsError={null} reload={() => {}} send={async () => true} now={1000} />)));
-  it("info page", () => check(renderToStaticMarkup(<InfosPage device={board} />)));
-  it("add a board", () => check(renderToStaticMarkup(<Setup unknown={[]} first onDone={() => {}} />)));
+            smoothing="band" onSmoothing={() => {}} compare={{ choices: [{ id: "b", name: "Den" }], current: null, note: null, onPick: () => {} }} />))).toBeNull());
+  it("report", () => expect(frenchIn(renderToStaticMarkup(<ReportView report={localizeReport(report)} />))).toBeNull());
+  it("board page", () => expect(frenchIn(renderToStaticMarkup(
+    <CardPage id={board.id} device={board} commands={[]} commandsError={null} reload={() => {}} send={async () => true} now={1000} />))).toBeNull());
+  it("info page", () => expect(frenchIn(renderToStaticMarkup(<InfosPage device={board} />))).toBeNull());
+  it("add a board", () => expect(frenchIn(renderToStaticMarkup(<Setup unknown={[]} first onDone={() => {}} />))).toBeNull());
   it("phone tabs and info", () => {
-    check(renderToStaticMarkup(<TabBar tab="dashboard" alerts={2} />));
-    check(renderToStaticMarkup(<InfoPage device={board} now={1000} onLogout={() => {}} />));
+    expect(frenchIn(renderToStaticMarkup(<TabBar tab="dashboard" alerts={2} />))).toBeNull();
+    expect(frenchIn(renderToStaticMarkup(<InfoPage device={board} now={1000} onLogout={() => {}} />))).toBeNull();
   });
 });

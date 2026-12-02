@@ -155,7 +155,7 @@ describe("takeaways", () => {
 });
 
 // English: no space before ":" and "%", a no-break space between a number and its unit.
-const e = (s: string) => s.replace(/(\d) (ppm|°C|µg|d\b|h\b|min\b)/g, "$1 $2");
+const e = (s: string) => s.replaceAll(/(\d) (ppm|°C|µg|d\b|h\b|min\b)/g, "$1 $2");
 
 describe("report in English", () => {
   it("verdicts", () => {
