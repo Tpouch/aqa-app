@@ -111,3 +111,46 @@ describe("Settings, parameters", () => {
     expect(send).toHaveBeenCalledWith("config", { period_s: 30 });
   });
 });
+
+const withStatus = (patch: Partial<NonNullable<DeviceSummary["status"]>>, top: Partial<DeviceSummary> = {}) =>
+  ({ ...board, ...top, status: { ...board.status!, ...patch } }) as DeviceSummary;
+const rerender = (device: DeviceSummary) =>
+  act(() => root.render(<SettingsPage device={device} next={null} send={send} reloadDevice={() => {}} onDeleted={() => {}} />));
+
+describe("Settings, temperature correction", () => {
+  it("turns the reference thermometer into an offset", async () => {
+    const latest = { ts: Math.floor(Date.now() / 1000), temp: 26.2 };
+    vi.stubGlobal("fetch", async (url: string) => new Response(JSON.stringify(
+      url.endsWith(`/devices/${board.id}`) ? { ...board, latest } : { firmware: [], keys: [] }), { status: 200 }));
+    const box = section("Correct the temperature");
+    expect(box.textContent).toContain("Current offset: none");
+    type(box.querySelector("input"), "21,4");
+    await act(async () => { box.querySelector("form")?.requestSubmit(); });
+    expect(send).toHaveBeenCalledWith("config", { temp_offset: -4.8 });
+  });
+
+  it("shows the offset in place and warns an older firmware", () => {
+    rerender(withStatus({ firmware_version: "2.1.0", parameters: { temp_offset: -4.8 } }));
+    const box = section("Correct the temperature");
+    expect(box.textContent).toContain("Current offset: -4.8 °C");
+    expect(box.textContent).toContain("Needs firmware 2.2.0 or later (the board has v2.1.0)");
+    expect(button(box, "Clear")).toBeTruthy();
+  });
+});
+
+describe("Settings, sound sensor", () => {
+  it("asks before stopping it", async () => {
+    const box = section("Sound sensor");
+    expect(box.textContent).toContain("State: on");
+    await act(async () => button(box, "Stop the sound sensor").click());
+    expect(send).not.toHaveBeenCalled(); // no confirm provider: the dialog says no
+  });
+
+  it("turns it back on in one click", async () => {
+    rerender(withStatus({ parameters: { sound_enabled: 0 } }));
+    const box = section("Sound sensor");
+    expect(box.textContent).toContain("State: stopped");
+    await act(async () => button(box, "Turn the sound sensor back on").click());
+    expect(send).toHaveBeenCalledWith("config", { sound_enabled: 1 });
+  });
+});
