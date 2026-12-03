@@ -496,8 +496,9 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
     function versionSuffix(generic: boolean, owner: { name: string } | null): string {
       if (generic) return "generic";
       if (!owner) return "2";
+      // Dashes trimmed by split/filter rather than /^-+|-+$/ (super-linear regex).
       const slug = owner.name.normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").toLowerCase()
-        .replaceAll(/[^a-z0-9._-]+/g, "-").replaceAll(/^-+|-+$/g, "");
+        .replaceAll(/[^a-z0-9._-]+/g, "-").split("-").filter(Boolean).join("-");
       return slug || "2";
     }
 
