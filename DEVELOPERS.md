@@ -23,8 +23,8 @@ back to the boards: restart, geohash, config, Wi-Fi, signed OTA update.
 
 - One admin account (`ADMIN_PASSWORD`), with a signed session cookie.
 - Each board signs in with its own token; the database keeps only its hash.
-- Firmware images are never public: boards download them through signed,
-  time-limited links (see [OTA updates](#ota-updates)).
+- Firmware images are never public (even generic ones, which hold no secret):
+  boards download them through signed, time-limited links (see [OTA updates](#ota-updates)).
 - Nothing leaves the server, except alert notifications when they are turned
   on: they go to the ntfy server chosen in the UI (ntfy.sh by default).
 
@@ -142,6 +142,20 @@ reflash by cable. An image that matches no board (token replaced since the
 build) is listed as *aucune carte* and cannot be installed. A version number
 already used by one board cannot be reused for another (for example
 `2.1.0-chambre` instead of `2.1.0`).
+
+### Generic images (firmware ≥ 2.3.0)
+
+From 2.3.0, a board stores its API URL, `DEVICE_TOKEN` and Wi-Fi in NVS the
+first time it boots an image built with a `.env`, and reports
+`"stored_credentials": true` in its status. A **generic** image (built without a
+token, e.g. a GitHub release of the firmware repo, marked
+`AQA_IMAGE_KIND:generic` inside the binary) then runs on those stored
+credentials. The server detects the marker: a generic image has no owner, is
+listed as *Générique (toutes les cartes)*, and is offered to and installable on
+any board whose last status has `stored_credentials: true`. Any other board gets
+a 422: it must first run a ≥ 2.3.0 image built with its `.env` (USB flash, or
+OTA of an image built for that board), otherwise it would boot without a token. A version number is either one
+board's image or a generic image, never both (409 on upload).
 
 ## Sound calibration
 

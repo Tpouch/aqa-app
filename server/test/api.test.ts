@@ -222,10 +222,12 @@ describe("commands", () => {
 
 describe("firmware and OTA", () => {
   // An ESP32 image with the board's DEVICE_TOKEN baked in as a C string, like a real build.
-  const imageFor = (tok: string | null) => {
+  // `kind` writes the AQA_IMAGE_KIND marker of firmware >= 2.3.0; without it the image is "legacy".
+  const imageFor = (tok: string | null, kind?: "generic" | "provisioned") => {
     const b = Buffer.alloc(4096, 1);
     b[0] = 0xe9;
     if (tok) Buffer.from(tok + "\0").copy(b, 100);
+    if (kind) Buffer.from(`AQA_IMAGE_KIND:${kind}\0`).copy(b, 200);
     return b;
   };
   let bin = imageFor(null);
@@ -247,9 +249,9 @@ describe("firmware and OTA", () => {
     bin = imageFor(token);
     const res = await upload("2.0.1", bin);
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ version: "2.0.1", size: 4096, device_id: DEVICE });
+    expect(res.json()).toMatchObject({ version: "2.0.1", size: 4096, generic: false, device_id: DEVICE });
     expect((await admin("GET", "/api/v1/firmware")).json().firmware[0])
-      .toMatchObject({ version: "2.0.1", size: 4096, device_id: DEVICE, device_name: expect.any(String) });
+      .toMatchObject({ version: "2.0.1", size: 4096, generic: false, device_id: DEVICE, device_name: expect.any(String) });
   });
 
   it("refuses to install a board's image on another board", async () => {
@@ -304,6 +306,68 @@ describe("firmware and OTA", () => {
     const past = Math.floor(Date.now() / 1000) - 10;
     const expired = built.firmware.signedUrls("", "2.0.1", past - 24 * 3600).url;
     expect((await built.app.inject({ method: "GET", url: expired })).statusCode).toBe(404);
+  });
+
+  describe("generic images", () => {
+    const listed = async (version: string) =>
+      ((await admin("GET", "/api/v1/firmware")).json().firmware as { version: string }[]).find((f) => f.version === version);
+    const ota = (id: string, version: string) =>
+      admin("POST", `/api/v1/devices/${id}/commands`, { type: "ota", params: { version } });
+
+    it("uploads a generic image without an owner, and accepts it again under the same version", async () => {
+      const res = await upload("2.3.0", imageFor(null, "generic"));
+      expect(res.statusCode).toBe(201);
+      expect(res.json()).toMatchObject({ version: "2.3.0", generic: true, device_id: null, device_name: null });
+      expect(await listed("2.3.0")).toMatchObject({ generic: true, device_id: null, device_name: null });
+      expect((await upload("2.3.0", imageFor(null, "generic"))).statusCode).toBe(201);
+    });
+
+    it("never lets a generic image and a board's image share a version", async () => {
+      const over = await upload("2.0.1", imageFor(null, "generic"));
+      expect(over.statusCode).toBe(409);
+      expect(over.json().error).toMatch(/2\.0\.1 existe déjà pour .+2\.0\.1-generic/);
+      expect(await listed("2.0.1")).toMatchObject({ generic: false, device_id: DEVICE });
+
+      const under = await upload("2.3.0", imageFor(token, "provisioned"));
+      expect(under.statusCode).toBe(409);
+      expect(under.json().error).toMatch(/^2\.3\.0 existe déjà en image générique : .+2\.3\.0-/);
+      expect(await listed("2.3.0")).toMatchObject({ generic: true, device_id: null });
+    });
+
+    it("refuses a generic image on a board that never reported stored credentials", async () => {
+      // OTHER has never sent a status; DEVICE runs an older firmware (no field), then says false.
+      const none = await ota(OTHER, "2.3.0");
+      expect(none.statusCode).toBe(422);
+      expect(none.json().error).toBe("2.3.0 est une image générique : Chambre doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte), sinon elle perdrait son jeton.");
+      await device("/status", status);
+      expect((await ota(DEVICE, "2.3.0")).statusCode).toBe(422);
+      await device("/status", { ...status, stored_credentials: false });
+      expect((await ota(DEVICE, "2.3.0")).json().error).toContain("image générique");
+    });
+
+    it("rejects a status whose stored_credentials is not a boolean", async () => {
+      expect((await device("/status", { ...status, stored_credentials: "yes" })).statusCode).toBe(422);
+    });
+
+    it("installs a generic image on a board with stored credentials, with signed links", async () => {
+      await device("/status", { ...status, stored_credentials: true });
+      expect((await admin("GET", `/api/v1/devices/${DEVICE}`)).json().status.stored_credentials).toBe(true);
+      const res = await ota(DEVICE, "2.3.0");
+      expect(res.statusCode).toBe(201);
+      expect(res.json().params.url).toMatch(/^https:\/\/sensor\.example\.test\/firmware\/2\.3\.0\/firmware\.bin\?exp=\d+&sig=/);
+    });
+
+    it("keeps the owner check for provisioned and legacy images, whatever the board stores", async () => {
+      expect((await upload("2.3.0-salon", imageFor(token, "provisioned"))).json())
+        .toMatchObject({ generic: false, device_id: DEVICE });
+      expect((await ota(DEVICE, "2.3.0-salon")).statusCode).toBe(201);
+      const wrong = await ota(OTHER, "2.3.0-salon");
+      expect(wrong.statusCode).toBe(422);
+      expect(wrong.json().error).toContain("pas pour Chambre");
+      // A legacy image without a token is still never installed, even on a board that stores its own.
+      expect((await ota(DEVICE, "9.9.9")).json().error).toContain("aucune carte");
+      await device("/status", status);
+    });
   });
 });
 

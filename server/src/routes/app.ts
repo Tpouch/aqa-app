@@ -2,7 +2,7 @@
 // routes flagged `agent: true` (the read routes and the webhook ones), which
 // also accept an API key.
 import crypto from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { DEVICE_ID_RE, newDeviceToken, requireAdminOrKey, sha256Hex } from "../auth.js";
 import type { Config } from "../config.js";
@@ -11,7 +11,7 @@ import { createKey, deleteKey, listKeys } from "../apikeys.js";
 import { all, get, now, run, type Db } from "../db.js";
 import type { SQLInputValue } from "node:sqlite";
 import { logEvent, redactParams } from "../events.js";
-import { FirmwareStore, tokenCandidates, VERSION_RE } from "../firmware.js";
+import { FirmwareStore, imageKind, tokenCandidates, VERSION_RE } from "../firmware.js";
 import { isTimeZone } from "../localtime.js";
 import {
   AGGREGATE_STEPS, aggregateRows, deviceReport, deviceSummary, findDevice, listDeviceRows,
@@ -21,7 +21,7 @@ import { readNotify, TEST_MESSAGE, type Notifier } from "../notify.js";
 import { ALERT_KINDS } from "../types.js";
 import { hostAllowed, readWebhook, testPayload, type Webhook } from "../webhook.js";
 import type {
-  CommandRow, EventRow, FirmwareRow, UnknownDevice,
+  CommandRow, DeviceStatus, EventRow, FirmwareRow, UnknownDevice,
 } from "../types.js";
 
 const deviceIdParam = z.object({ id: z.string().regex(DEVICE_ID_RE, "id must look like aqa-24A160B3C8F0") });
@@ -121,6 +121,42 @@ const commandBody = z.discriminatedUnion("type", [
 function toCommand(r: Omit<CommandRow, "params"> & { params_json: string }): CommandRow {
   const { params_json, ...rest } = r;
   return { ...rest, params: redactParams(JSON.parse(params_json)) };
+}
+
+// ---- firmware upload helpers (no route state)
+
+interface Upload { version: string; bin: Buffer | null; sig: Buffer | null }
+
+async function readUpload(request: FastifyRequest): Promise<Upload> {
+  const upload: Upload = { version: "", bin: null, sig: null };
+  for await (const part of request.parts()) {
+    if (part.type === "file") {
+      const buf = await part.toBuffer();
+      if (part.fieldname === "firmware") upload.bin = buf;
+      else if (part.fieldname === "signature") upload.sig = buf;
+    } else if (part.fieldname === "version") {
+      upload.version = String(part.value).trim();
+    }
+  }
+  return upload;
+}
+
+function uploadError({ version, bin, sig }: Upload): string | null {
+  if (!VERSION_RE.test(version)) return "version: letters, digits, . _ - (max 32)";
+  if (!bin || bin.length < 1024) return "firmware: missing or too small";
+  if (bin[0] !== 0xe9) return "firmware: not an ESP32 image (bad magic byte)";
+  if (!sig || sig.length === 0 || sig.length > 1024) return "signature: missing or invalid size";
+  return null;
+}
+
+// Version number suggested when the one asked for is taken.
+function versionSuffix(generic: boolean, owner: { name: string } | null): string {
+  if (generic) return "generic";
+  if (!owner) return "2";
+  // Dashes trimmed by split/filter rather than /^-+|-+$/ (super-linear regex).
+  const slug = owner.name.normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replaceAll(/[^a-z0-9._-]+/g, "-").split("-").filter(Boolean).join("-");
+  return slug || "2";
 }
 
 export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: FirmwareStore, notifier: Notifier, webhook: Webhook) {
@@ -411,16 +447,8 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
       let params: Record<string, unknown> = body.data.params ?? {};
       if (body.data.type === "ota") {
         const { version } = body.data.params;
-        if (!firmware.exists(version)) return reply.code(422).send({ error: `no firmware ${version}` });
-        // The image carries its board's token: on any other board it would be refused by the server for good.
-        const owner = ownerOf(firmware.tokenHashes(version));
-        if (!owner) {
-          return reply.code(422).send({ error: `${version} ne contient le jeton d'aucune carte (jeton changé depuis la compilation ?).` });
-        }
-        if (owner.id !== p.data.id) {
-          const target = findDevice(db, p.data.id)!;
-          return reply.code(422).send({ error: `${version} a été compilée pour ${owner.name}, pas pour ${target.name}.` });
-        }
+        const refusal = otaRefusal(version, p.data.id);
+        if (refusal) return reply.code(422).send({ error: refusal });
         params = { version, ...firmware.signedUrls(cfg.PUBLIC_URL, version, now()) };
       }
       const id = crypto.randomBytes(8).toString("hex");
@@ -453,42 +481,62 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
       return b ? { id: b.id, name: b.name } : null;
     }
 
+    // A generic image belongs to no board; any other image to the board whose token it holds.
+    function ownerOfVersion(version: string) {
+      return firmware.kind(version) === "generic" ? null : ownerOf(firmware.tokenHashes(version));
+    }
+
+    // Why this image must not go to this board, or null when it may.
+    function otaRefusal(version: string, deviceId: string): string | null {
+      if (!firmware.exists(version)) return `no firmware ${version}`;
+      const target = findDevice(db, deviceId)!;
+      if (firmware.kind(version) === "generic") {
+        // No token inside: the board must already keep its own in NVS, or it would
+        // boot without one and be refused by the server for good.
+        const status = target.status_json ? JSON.parse(target.status_json) as Partial<DeviceStatus> : null;
+        if (status?.stored_credentials === true) return null;
+        return `${version} est une image générique : ${target.name} doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte), sinon elle perdrait son jeton.`;
+      }
+      // The image carries its board's token: on any other board it would be refused by the server for good.
+      const owner = ownerOf(firmware.tokenHashes(version));
+      if (!owner) return `${version} ne contient le jeton d'aucune carte (jeton changé depuis la compilation ?).`;
+      if (owner.id !== deviceId) return `${version} a été compilée pour ${owner.name}, pas pour ${target.name}.`;
+      return null;
+    }
+
+    // A version keeps its target: one board's image, or the generic image, never swapped silently.
+    function uploadConflict(version: string, generic: boolean, owner: { id: string; name: string } | null): string | null {
+      if (!firmware.exists(version)) return null;
+      const example = `${version}-${versionSuffix(generic, owner)}`;
+      if (firmware.kind(version) === "generic") {
+        return generic ? null : `${version} existe déjà en image générique : choisis un autre numéro (par ex. ${example}).`;
+      }
+      const current = ownerOf(firmware.tokenHashes(version));
+      if (current && current.id !== owner?.id) {
+        return `${version} existe déjà pour ${current.name} : choisis un autre numéro (par ex. ${example}).`;
+      }
+      return null;
+    }
+
     scope.get("/api/v1/firmware", async () => ({
       firmware: firmware.list().map((f): FirmwareRow => {
-        const owner = ownerOf(firmware.tokenHashes(f.version));
-        return { ...f, device_id: owner?.id ?? null, device_name: owner?.name ?? null };
+        const owner = ownerOfVersion(f.version);
+        return { ...f, generic: firmware.kind(f.version) === "generic", device_id: owner?.id ?? null, device_name: owner?.name ?? null };
       }),
     }));
 
     scope.post("/api/v1/firmware", async (request, reply) => {
-      let version = "";
-      let bin: Buffer | null = null;
-      let sig: Buffer | null = null;
-      for await (const part of request.parts()) {
-        if (part.type === "file") {
-          const buf = await part.toBuffer();
-          if (part.fieldname === "firmware") bin = buf;
-          else if (part.fieldname === "signature") sig = buf;
-        } else if (part.fieldname === "version") {
-          version = String(part.value).trim();
-        }
-      }
-      if (!VERSION_RE.test(version)) return reply.code(422).send({ error: "version: letters, digits, . _ - (max 32)" });
-      if (!bin || bin.length < 1024) return reply.code(422).send({ error: "firmware: missing or too small" });
-      if (bin[0] !== 0xe9) return reply.code(422).send({ error: "firmware: not an ESP32 image (bad magic byte)" });
-      if (!sig || sig.length === 0 || sig.length > 1024) return reply.code(422).send({ error: "signature: missing or invalid size" });
-      const owner = ownerOf(tokenCandidates(bin));
-      if (firmware.exists(version)) {
-        const current = ownerOf(firmware.tokenHashes(version));
-        if (current && current.id !== owner?.id) {
-          const suffix = owner ? owner.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "2" : "2";
-          return reply.code(409).send({
-            error: `${version} existe déjà pour ${current.name} : choisis un autre numéro (par ex. ${version}-${suffix}).`,
-          });
-        }
-      }
-      firmware.save(version, bin, sig);
-      return reply.code(201).send({ version, size: bin.length, device_id: owner?.id ?? null, device_name: owner?.name ?? null });
+      const upload = await readUpload(request);
+      const invalid = uploadError(upload);
+      if (invalid) return reply.code(422).send({ error: invalid });
+      const { version } = upload;
+      const bin = upload.bin!;
+      const generic = imageKind(bin) === "generic";
+      const owner = generic ? null : ownerOf(tokenCandidates(bin));
+      const conflict = uploadConflict(version, generic, owner);
+      if (conflict) return reply.code(409).send({ error: conflict });
+      firmware.save(version, bin, upload.sig!);
+      return reply.code(201).send({ version, size: bin.length, generic, device_id: owner?.id ?? null, device_name: owner?.name ?? null });
     });
 
     scope.delete<{ Params: { version: string } }>("/api/v1/firmware/:version", async (request, reply) => {
@@ -507,7 +555,8 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
           !firmware.verifyLink(version, request.query.exp, request.query.sig, now())) {
         return reply.code(404).send({ error: "not found" });
       }
-      // The image embeds Wi-Fi credentials: no shared cache (Cloudflare) may keep it.
+      // A non-generic image embeds Wi-Fi credentials and a token: no shared cache (Cloudflare)
+      // may keep it. Generic images get the same treatment, so no image is ever cached.
       reply.header("Cache-Control", "private, no-store");
       return reply.sendFile(`${version}/${file}`, firmware.dir, { cacheControl: false });
     });

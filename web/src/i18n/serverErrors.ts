@@ -8,6 +8,10 @@ const RULES: [RegExp, (...m: string[]) => string][] = [
   [/^(.+) a été compilée pour (.+), pas pour (.+)\.$/s, (v, a, b) => `${v} was built for ${a}, not for ${b}.`],
   [/^(.+) existe déjà pour (.+) : choisis un autre numéro \(par ex\. (.+)\)\.$/s,
     (v, a, s) => `${v} already exists for ${a}: pick another number (e.g. ${s}).`],
+  [/^(.+) existe déjà en image générique : choisis un autre numéro \(par ex\. (.+)\)\.$/s,
+    (v, s) => `${v} already exists as a generic image: pick another number (e.g. ${s}).`],
+  [/^(.+) est une image générique : (.+) doit d'abord tourner un firmware ≥ 2\.3\.0 compilé avec son \.env \(flash USB ou OTA d’une image propre à la carte\), sinon elle perdrait son jeton\.$/s,
+    (v, b) => `${v} is a generic image: ${b} must first run firmware ≥ 2.3.0 built with its .env (USB flash, or OTA of an image built for it), or it would lose its token.`],
 ];
 
 export function serverError(message: string): string {

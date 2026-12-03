@@ -266,6 +266,10 @@ export const fr = {
     otherImages: (n: number) => (n === 1
       ? "1 autre image n'est pas proposée ici : compilée pour une autre carte, ou avec un jeton remplacé depuis"
       : `${n} autres images ne sont pas proposées ici : compilées pour une autre carte, ou avec un jeton remplacé depuis`),
+    genericOption: (v: string) => `${v} (générique)`,
+    genericHidden: (n: number) => (n === 1
+      ? "1 image générique n'est pas proposée : la carte doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte)"
+      : `${n} images génériques ne sont pas proposées : la carte doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte)`),
     see: " (voir ",
     settings: "Réglages",
     rollbackTitle: "Revenir au firmware précédent ?",
@@ -329,6 +333,8 @@ export const fr = {
     colSent: "Envoyé",
     noBoardTitle: "Le jeton de l'image ne correspond à aucune carte : jeton changé depuis la compilation ?",
     noBoard: "aucune carte",
+    generic: "Générique (toutes les cartes)",
+    genericTitle: "Image sans jeton : installable sur toute carte qui garde le sien (firmware ≥ 2.3.0 compilé avec son .env).",
     deleteTitle: (v: string) => `Supprimer le firmware ${v} ?`,
     deleteBody: "Les mises à jour déjà en cours vers cette version échoueront.",
     delete: "Supprimer",
