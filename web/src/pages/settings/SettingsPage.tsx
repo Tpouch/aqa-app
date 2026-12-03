@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useState, type SubmitEvent } from "react";
 import { api } from "../../api";
 import { FirmwareSection } from "../../components/FirmwareSection";
 import { ApiKeysSection } from "./ApiKeysSection";
@@ -55,7 +55,7 @@ function NameRow({ device, reload }: { device: DeviceSummary; reload: () => void
   const [name, setName] = useState(device.name);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  async function save(e: FormEvent) {
+  async function save(e: SubmitEvent) {
     e.preventDefault();
     setBusy(true);
     try {
@@ -88,7 +88,7 @@ function CalibrationRow({ device, reload }: { device: DeviceSummary; reload: () 
   const [busy, setBusy] = useState(false);
   const cal = device.sound_calibration;
 
-  async function save(e: FormEvent) {
+  async function save(e: SubmitEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
@@ -143,7 +143,7 @@ function CalibrationRow({ device, reload }: { device: DeviceSummary; reload: () 
 
 // ---------------------------------------------------------------- sensor settings (firmware ≥ 2.2.0)
 
-function FirmwareNote({ device }: { device: DeviceSummary }) {
+function FirmwareNote({ device }: Readonly<{ device: DeviceSummary }>) {
   const v = device.status?.firmware_version;
   if (versionAtLeast(v, SENSORS_MIN_FIRMWARE)) return null;
   return (
@@ -155,7 +155,7 @@ function FirmwareNote({ device }: { device: DeviceSummary }) {
 
 const signed = (v: number) => `${v > 0 ? "+" : ""}${fmt(v, 1)}`;
 
-function TemperatureRow({ device, send }: { device: DeviceSummary; send: Send }) {
+function TemperatureRow({ device, send }: Readonly<{ device: DeviceSummary; send: Send }>) {
   const confirm = useConfirm();
   const [ref, setRef] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +163,7 @@ function TemperatureRow({ device, send }: { device: DeviceSummary; send: Send })
   const offset = device.status?.parameters.temp_offset ?? 0;
   const shown = device.latest?.temp ?? null;
 
-  async function save(e: FormEvent) {
+  async function save(e: SubmitEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
@@ -208,7 +208,7 @@ function TemperatureRow({ device, send }: { device: DeviceSummary; send: Send })
   );
 }
 
-function SoundSensorRow({ device, send }: { device: DeviceSummary; send: Send }) {
+function SoundSensorRow({ device, send }: Readonly<{ device: DeviceSummary; send: Send }>) {
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const on = (device.status?.parameters.sound_enabled ?? 1) !== 0;
@@ -257,7 +257,7 @@ function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const supported = versionAtLeast(s?.firmware_version, WIFI_MIN_FIRMWARE);
   const signal = s ? signalLevel(s.rssi) : null;
 
-  async function submit(e: FormEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     if (mode === "psk" && password.length > 0 && password.length < 8) return setError(t().settings.wpaMin);
     if (mode === "eap" && (!username || !password)) return setError(t().settings.eapRequired);
@@ -347,7 +347,7 @@ function ParamsRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const [rows, setRows] = useState<{ key: string; value: string }[]>([{ key: "", value: "" }]);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     const params: Record<string, number> = {};
     for (const r of rows) {
