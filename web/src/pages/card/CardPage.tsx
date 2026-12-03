@@ -9,6 +9,7 @@ import { t } from "../../i18n/dict";
 import { commandLabel, commandState, signalLevel } from "../../i18n/vocab";
 import { neverSeen, waiting } from "../../rooms";
 import { getLang } from "../../i18n/lang";
+import { SavedNetworks } from "./SavedNetworks";
 
 interface Props {
   id: string;
@@ -110,6 +111,8 @@ export function CardPage({ id, device, commands, commandsError, reload, send, no
           <p className="muted small cp-note">
             {t().card.commandsNote}<a href="#/reglages">{t().card.settings}</a>.
           </p>
+
+          <SavedNetworks status={device?.status ?? null} send={send} />
 
           <h3 className="label-caps cp-sub">{t().card.inProgress}{active.length > 0 && ` (${active.length})`}</h3>
           <ActiveCommands id={id} active={active} loaded={commands !== undefined} error={commandsError} reload={reload} now={now} />

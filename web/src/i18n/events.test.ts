@@ -54,6 +54,8 @@ describe("server errors", () => {
       .toBe("2.3.0 already exists as a generic image: pick another number (e.g. 2.3.0-salon).");
     expect(serverError("2.3.0 est une image générique : Salon doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte), sinon elle perdrait son jeton."))
       .toBe("2.3.0 is a generic image: Salon must first run firmware ≥ 2.3.0 built with its .env (USB flash, or OTA of an image built for it), or it would lose its token.");
+    expect(serverError("Salon ne garde qu'un seul réseau Wi-Fi : enregistrer un réseau sans l'essayer ou en oublier un demande le firmware ≥ 2.4.0."))
+      .toBe("Salon keeps a single Wi-Fi network: saving a network without trying it, or forgetting one, needs firmware ≥ 2.4.0.");
     expect(serverError("wrong password")).toBe("wrong password");
   });
 });

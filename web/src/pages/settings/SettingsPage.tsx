@@ -243,6 +243,31 @@ function SoundSensorRow({ device, send }: Readonly<{ device: DeviceSummary; send
 
 // ---------------------------------------------------------------- wifi
 
+interface WifiForm { mode: "psk" | "eap"; ssid: string; password: string; username: string; identity: string; saveOnly: boolean }
+
+// The command params; save_only is sent only when asked (firmware >= 2.4.0).
+function wifiParams(f: WifiForm): Record<string, unknown> {
+  const params: Record<string, unknown> = f.mode === "psk"
+    ? { ssid: f.ssid, password: f.password }
+    : { ssid: f.ssid, eap_username: f.username, eap_password: f.password };
+  if (f.mode === "eap" && f.identity) params.eap_identity = f.identity;
+  if (f.saveOnly) params.save_only = true;
+  return params;
+}
+
+// What the confirmation says: a board that keeps several networks adds the new one to its list.
+function wifiConfirm(ssid: string, multi: boolean, saveOnly: boolean) {
+  const w = t().settings;
+  if (saveOnly) return { title: w.saveOnlyTitle(ssid), body: w.saveOnlyBody, confirmLabel: w.saveNetwork };
+  return { title: w.wifiTitle(ssid), body: multi ? w.wifiBodyMulti : w.wifiBody, confirmLabel: w.changeNetwork };
+}
+
+function resetConfirm(multi: boolean) {
+  const w = t().settings;
+  if (multi) return { title: w.forgetAllTitle, body: w.forgetAllBody, confirmLabel: w.forgetAllConfirm, danger: true };
+  return { title: w.wifiResetTitle, body: w.wifiResetBody, confirmLabel: w.wifiResetConfirm };
+}
+
 function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const confirm = useConfirm();
   const [mode, setMode] = useState<"psk" | "eap">("psk");
@@ -251,10 +276,14 @@ function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const [username, setUsername] = useState("");
   const [identity, setIdentity] = useState("");
   const [show, setShow] = useState(false);
+  const [saveOnly, setSaveOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const s = device.status;
   const supported = versionAtLeast(s?.firmware_version, WIFI_MIN_FIRMWARE);
+  // Firmware >= 2.4.0 reports its saved networks: it can save one without trying it.
+  const multi = Array.isArray(s?.saved_ssids);
+  const saving = multi && saveOnly;
   const signal = s ? signalLevel(s.rssi) : null;
 
   async function submit(e: SubmitEvent) {
@@ -262,26 +291,15 @@ function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
     if (mode === "psk" && password.length > 0 && password.length < 8) return setError(t().settings.wpaMin);
     if (mode === "eap" && (!username || !password)) return setError(t().settings.eapRequired);
     setError(null);
-    const ok = await confirm({
-      title: t().settings.wifiTitle(ssid),
-      body: t().settings.wifiBody,
-      confirmLabel: t().settings.changeNetwork,
-    });
-    if (!ok) return;
+    if (!await confirm(wifiConfirm(ssid, multi, saving))) return;
     setBusy(true);
-    const params = mode === "psk"
-      ? { ssid, password }
-      : { ssid, eap_username: username, eap_password: password, ...(identity ? { eap_identity: identity } : {}) };
+    const params = wifiParams({ mode, ssid, password, username, identity, saveOnly: saving });
     if (await send("wifi", params)) { setPassword(""); }
     setBusy(false);
   }
 
   async function reset() {
-    if (await confirm({
-      title: t().settings.wifiResetTitle,
-      body: t().settings.wifiResetBody,
-      confirmLabel: t().settings.wifiResetConfirm,
-    })) await send("wifi", { reset: true });
+    if (await confirm(resetConfirm(multi))) await send("wifi", { reset: true });
   }
 
   return (
@@ -313,12 +331,33 @@ function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
             <Button type="button" variant="ghost" size="sm" aria-pressed={show} onClick={() => setShow((v) => !v)}>{show ? t().settings.hide : t().settings.show}</Button>
           </div>
         </Field>
-        <div className="st-actions">
-          <Button type="submit" variant="primary" loading={busy} disabled={!ssid.trim()}>{t().settings.changeNetwork}</Button>
-          <Button type="button" variant="ghost" onClick={reset}>{t().settings.wifiReset}</Button>
-        </div>
+        <WifiActions multi={multi} saveOnly={saving} onSaveOnly={setSaveOnly} busy={busy} canSubmit={ssid.trim() !== ""} onReset={reset} />
       </form>
     </Setting>
+  );
+}
+
+// The "save without trying" box (firmware >= 2.4.0 only) and the form's buttons.
+function WifiActions({ multi, saveOnly, onSaveOnly, busy, canSubmit, onReset }: Readonly<{
+  multi: boolean; saveOnly: boolean; onSaveOnly: (v: boolean) => void; busy: boolean; canSubmit: boolean; onReset: () => void;
+}>) {
+  const w = t().settings;
+  return (
+    <>
+      {multi && (
+        <div className="st-check">
+          <label className="al-check">
+            <input type="checkbox" checked={saveOnly} aria-describedby="st-save-only-hint" onChange={(e) => onSaveOnly(e.target.checked)} />
+            {w.saveOnly}
+          </label>
+          <small id="st-save-only-hint" className="hint">{w.saveOnlyHint}</small>
+        </div>
+      )}
+      <div className="st-actions">
+        <Button type="submit" variant="primary" loading={busy} disabled={!canSubmit}>{saveOnly ? w.saveNetwork : w.changeNetwork}</Button>
+        <Button type="button" variant="ghost" onClick={onReset}>{multi ? w.forgetAll : w.wifiReset}</Button>
+      </div>
+    </>
   );
 }
 
