@@ -1,7 +1,7 @@
 import type { FrameRow, SoundCalibration } from "../../../../server/src/types";
 import { t } from "../../i18n/dict";
 
-const MAX_AGE_S = 120;
+export const MAX_AGE_S = 120;
 
 export type CalibrationResult = { ok: true; value: SoundCalibration } | { ok: false; error: string };
 

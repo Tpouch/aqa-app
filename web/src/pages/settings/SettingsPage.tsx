@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useState, type SubmitEvent } from "react";
 import { api } from "../../api";
 import { FirmwareSection } from "../../components/FirmwareSection";
 import { ApiKeysSection } from "./ApiKeysSection";
@@ -10,10 +10,13 @@ import { fmt, nowS } from "../../util";
 import type { Send } from "../device/DevicePage";
 import { deleteBody, deletedToast } from "./deleteText";
 import { calibrationFrom } from "./calibration";
+import { offsetFrom } from "./tempOffset";
 import { t } from "../../i18n/dict";
 import { signalLevel } from "../../i18n/vocab";
 
 const WIFI_MIN_FIRMWARE = "2.1.0";
+// First firmware that reads temp_offset and sound_enabled.
+const SENSORS_MIN_FIRMWARE = "2.2.0";
 
 function versionAtLeast(v: string | undefined, min: string): boolean {
   if (!v) return false;
@@ -33,7 +36,9 @@ export function SettingsPage({ device, next, send, reloadDevice, onDeleted }: {
     <div className="st">
       <h2 className="st-title">{t().settings.title(device.name)}</h2>
       <NameRow device={device} reload={reloadDevice} />
+      <TemperatureRow device={device} send={send} />
       <CalibrationRow device={device} reload={reloadDevice} />
+      <SoundSensorRow device={device} send={send} />
       <WifiRow device={device} send={send} />
       <GeohashRow device={device} send={send} />
       <ParamsRow device={device} send={send} />
@@ -50,7 +55,7 @@ function NameRow({ device, reload }: { device: DeviceSummary; reload: () => void
   const [name, setName] = useState(device.name);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  async function save(e: FormEvent) {
+  async function save(e: SubmitEvent) {
     e.preventDefault();
     setBusy(true);
     try {
@@ -83,7 +88,7 @@ function CalibrationRow({ device, reload }: { device: DeviceSummary; reload: () 
   const [busy, setBusy] = useState(false);
   const cal = device.sound_calibration;
 
-  async function save(e: FormEvent) {
+  async function save(e: SubmitEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
@@ -136,6 +141,106 @@ function CalibrationRow({ device, reload }: { device: DeviceSummary; reload: () 
   );
 }
 
+// ---------------------------------------------------------------- sensor settings (firmware ≥ 2.2.0)
+
+function FirmwareNote({ device }: Readonly<{ device: DeviceSummary }>) {
+  const v = device.status?.firmware_version;
+  if (versionAtLeast(v, SENSORS_MIN_FIRMWARE)) return null;
+  return (
+    <p className="st-warn tone-warn small" role="note">
+      <span aria-hidden>▲ </span>{t().settings.sensorsNeedFirmware(SENSORS_MIN_FIRMWARE, v ? `v${v}` : null)}
+    </p>
+  );
+}
+
+const signed = (v: number) => `${v > 0 ? "+" : ""}${fmt(v, 1)}`;
+
+function TemperatureRow({ device, send }: Readonly<{ device: DeviceSummary; send: Send }>) {
+  const confirm = useConfirm();
+  const [ref, setRef] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const offset = device.status?.parameters.temp_offset ?? 0;
+  const shown = device.latest?.temp ?? null;
+
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      // Fresh summary: the polled one can be up to 15 s old.
+      const fresh = await api.device(device.id);
+      const res = offsetFrom(fresh.latest, nowS(), fresh.status?.parameters.temp_offset ?? 0, ref);
+      if (!res.ok) return setError(res.error);
+      if (await send("config", { temp_offset: res.value })) setRef("");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clear() {
+    if (await confirm({
+      title: t().settings.clearOffsetTitle,
+      body: t().settings.clearOffsetBody,
+      confirmLabel: t().settings.clear, danger: true,
+    })) await send("config", { temp_offset: 0 });
+  }
+
+  return (
+    <Setting title={t().settings.tempTitle} help={t().settings.tempHelp}>
+      <FirmwareNote device={device} />
+      <p className="st-current">
+        {t().settings.tempCurrent}{" "}
+        {offset === 0 ? <span className="muted">{t().settings.noOffset}</span> : <strong>{t().settings.tempValue(signed(offset))}</strong>}
+      </p>
+      <form className="st-row" onSubmit={save}>
+        <Field label={<>{t().settings.refTemp} (<span className="unit">°C</span>)</>} error={error}
+               hint={shown === null ? undefined : t().settings.tempShown(fmt(shown, 1))}>
+          <input className="input mono" inputMode="decimal" value={ref} autoComplete="off" aria-invalid={error ? true : undefined}
+                 onChange={(e) => { setRef(e.target.value); setError(null); }} />
+        </Field>
+        <Button type="submit" variant="primary" loading={busy} disabled={!ref.trim()}>{t().settings.correct}</Button>
+        {offset !== 0 && <Button type="button" variant="ghost" onClick={clear}>{t().settings.clear}</Button>}
+      </form>
+    </Setting>
+  );
+}
+
+function SoundSensorRow({ device, send }: Readonly<{ device: DeviceSummary; send: Send }>) {
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const on = (device.status?.parameters.sound_enabled ?? 1) !== 0;
+
+  async function toggle() {
+    if (on && !await confirm({
+      title: t().settings.soundStopTitle,
+      body: t().settings.soundStopBody,
+      confirmLabel: t().settings.soundStop,
+    })) return;
+    setBusy(true);
+    await send("config", { sound_enabled: on ? 0 : 1 });
+    setBusy(false);
+  }
+
+  return (
+    <Setting title={t().settings.soundTitle} help={t().settings.soundHelp}>
+      <FirmwareNote device={device} />
+      <p className="st-current">
+        {t().settings.soundState}{" "}
+        <strong className={on ? "tone-good" : "tone-warn"}>{on ? t().settings.soundOn : t().settings.soundOff}</strong>
+        {device.status?.sensors.sound === false && <span className="muted"> · {t().settings.micMissing}</span>}
+      </p>
+      <div className="st-actions">
+        <Button variant={on ? "default" : "primary"} loading={busy} onClick={toggle}>
+          {on ? t().settings.soundStop : t().settings.soundStart}
+        </Button>
+      </div>
+    </Setting>
+  );
+}
+
 // ---------------------------------------------------------------- wifi
 
 function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
@@ -152,7 +257,7 @@ function WifiRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const supported = versionAtLeast(s?.firmware_version, WIFI_MIN_FIRMWARE);
   const signal = s ? signalLevel(s.rssi) : null;
 
-  async function submit(e: FormEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     if (mode === "psk" && password.length > 0 && password.length < 8) return setError(t().settings.wpaMin);
     if (mode === "eap" && (!username || !password)) return setError(t().settings.eapRequired);
@@ -242,7 +347,7 @@ function ParamsRow({ device, send }: { device: DeviceSummary; send: Send }) {
   const [rows, setRows] = useState<{ key: string; value: string }[]>([{ key: "", value: "" }]);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     const params: Record<string, number> = {};
     for (const r of rows) {
