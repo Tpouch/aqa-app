@@ -123,6 +123,42 @@ function toCommand(r: Omit<CommandRow, "params"> & { params_json: string }): Com
   return { ...rest, params: redactParams(JSON.parse(params_json)) };
 }
 
+// ---- firmware upload helpers (no route state)
+
+interface Upload { version: string; bin: Buffer | null; sig: Buffer | null }
+
+async function readUpload(request: FastifyRequest): Promise<Upload> {
+  const upload: Upload = { version: "", bin: null, sig: null };
+  for await (const part of request.parts()) {
+    if (part.type === "file") {
+      const buf = await part.toBuffer();
+      if (part.fieldname === "firmware") upload.bin = buf;
+      else if (part.fieldname === "signature") upload.sig = buf;
+    } else if (part.fieldname === "version") {
+      upload.version = String(part.value).trim();
+    }
+  }
+  return upload;
+}
+
+function uploadError({ version, bin, sig }: Upload): string | null {
+  if (!VERSION_RE.test(version)) return "version: letters, digits, . _ - (max 32)";
+  if (!bin || bin.length < 1024) return "firmware: missing or too small";
+  if (bin[0] !== 0xe9) return "firmware: not an ESP32 image (bad magic byte)";
+  if (!sig || sig.length === 0 || sig.length > 1024) return "signature: missing or invalid size";
+  return null;
+}
+
+// Version number suggested when the one asked for is taken.
+function versionSuffix(generic: boolean, owner: { name: string } | null): string {
+  if (generic) return "generic";
+  if (!owner) return "2";
+  // Dashes trimmed by split/filter rather than /^-+|-+$/ (super-linear regex).
+  const slug = owner.name.normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replaceAll(/[^a-z0-9._-]+/g, "-").split("-").filter(Boolean).join("-");
+  return slug || "2";
+}
+
 export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: FirmwareStore, notifier: Notifier, webhook: Webhook) {
   app.register(async (scope) => {
     scope.addHook("preHandler", requireAdminOrKey(db));
@@ -466,40 +502,6 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
       if (!owner) return `${version} ne contient le jeton d'aucune carte (jeton changé depuis la compilation ?).`;
       if (owner.id !== deviceId) return `${version} a été compilée pour ${owner.name}, pas pour ${target.name}.`;
       return null;
-    }
-
-    interface Upload { version: string; bin: Buffer | null; sig: Buffer | null }
-
-    async function readUpload(request: FastifyRequest): Promise<Upload> {
-      const upload: Upload = { version: "", bin: null, sig: null };
-      for await (const part of request.parts()) {
-        if (part.type === "file") {
-          const buf = await part.toBuffer();
-          if (part.fieldname === "firmware") upload.bin = buf;
-          else if (part.fieldname === "signature") upload.sig = buf;
-        } else if (part.fieldname === "version") {
-          upload.version = String(part.value).trim();
-        }
-      }
-      return upload;
-    }
-
-    function uploadError({ version, bin, sig }: Upload): string | null {
-      if (!VERSION_RE.test(version)) return "version: letters, digits, . _ - (max 32)";
-      if (!bin || bin.length < 1024) return "firmware: missing or too small";
-      if (bin[0] !== 0xe9) return "firmware: not an ESP32 image (bad magic byte)";
-      if (!sig || sig.length === 0 || sig.length > 1024) return "signature: missing or invalid size";
-      return null;
-    }
-
-    // Version number suggested when the one asked for is taken.
-    function versionSuffix(generic: boolean, owner: { name: string } | null): string {
-      if (generic) return "generic";
-      if (!owner) return "2";
-      // Dashes trimmed by split/filter rather than /^-+|-+$/ (super-linear regex).
-      const slug = owner.name.normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").toLowerCase()
-        .replaceAll(/[^a-z0-9._-]+/g, "-").split("-").filter(Boolean).join("-");
-      return slug || "2";
     }
 
     // A version keeps its target: one board's image, or the generic image, never swapped silently.
