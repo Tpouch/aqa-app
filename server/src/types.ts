@@ -26,6 +26,9 @@ export interface DeviceStatus {
   queue: { pending: number; dropped: number };
   parameters: Record<string, number>;
   last_command_id: string | null;
+  // Firmware >= 2.3.0: a DEVICE_TOKEN is stored in NVS, so the board can boot a
+  // generic image and keep authenticating. Missing (older firmware) means false.
+  stored_credentials?: boolean;
 }
 
 export interface FrameRow {
@@ -167,12 +170,18 @@ export interface CommandRow {
   updated_at: number;
 }
 
+// From the AQA_IMAGE_KIND marker in the image (server/src/firmware.ts).
+export type ImageKind = "generic" | "provisioned" | "legacy";
+
 export interface FirmwareRow {
   version: string;
   size: number;
   uploaded_at: number;
+  // Generic image (no token inside): installable on any board whose last
+  // status reports stored_credentials. It has no owner (device_* are null).
+  generic: boolean;
   // Board whose DEVICE_TOKEN is in the image; null when none matches
-  // (token replaced since the build, or an image without a token).
+  // (token replaced since the build, an image without a token, or a generic image).
   device_id: string | null;
   device_name: string | null;
 }

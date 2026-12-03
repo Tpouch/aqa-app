@@ -29,8 +29,10 @@ export function CardPage({ id, device, commands, commandsError, reload, send, no
   const [otaVersion, setOtaVersion] = useState("");
   const name = device?.name ?? id;
   const allImages = firmware.data?.firmware ?? [];
-  const images = firmwareFor(allImages, id);
-  const others = allImages.length - images.length;
+  const storedCredentials = device?.status?.stored_credentials === true;
+  const images = firmwareFor(allImages, id, storedCredentials);
+  const genericHidden = storedCredentials ? 0 : allImages.filter((f) => f.generic).length;
+  const others = allImages.length - images.length - genericHidden;
 
   const run = async (key: string, fn: () => Promise<unknown>) => { setBusy(key); try { await fn(); } finally { setBusy(null); } };
   const active = (commands ?? []).filter((c) => c.state !== "completed" && c.state !== "failed");
@@ -83,7 +85,7 @@ export function CardPage({ id, device, commands, commandsError, reload, send, no
                 <label htmlFor="cp-ota-select">{t().card.update}</label>
                 <select id="cp-ota-select" className="input" value={otaVersion} onChange={(e) => setOtaVersion(e.target.value)} disabled={!images.length}>
                   <option value="">{otaPlaceholder(images.length > 0, Boolean(firmware.error) && !firmware.data)}</option>
-                  {images.map((f) => <option key={f.version} value={f.version}>{f.version}</option>)}
+                  {images.map((f) => <option key={f.version} value={f.version}>{f.generic ? t().card.genericOption(f.version) : f.version}</option>)}
                 </select>
                 <Button type="submit" variant="primary" disabled={!otaVersion || busy !== null} loading={busy === "ota"}>{t().card.install}</Button>
                 {others > 0 && (
@@ -92,6 +94,7 @@ export function CardPage({ id, device, commands, commandsError, reload, send, no
                     {t().card.see}<a href="#/reglages">{t().card.settings}</a>).
                   </p>
                 )}
+                {genericHidden > 0 && <p className="muted small cp-ota-others">{t().card.genericHidden(genericHidden)}.</p>}
               </form>
             </li>
             <li>

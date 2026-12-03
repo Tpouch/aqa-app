@@ -50,6 +50,10 @@ describe("server errors", () => {
     expect(serverError("1.2 a été compilée pour Salon, pas pour Bureau.")).toBe("1.2 was built for Salon, not for Bureau.");
     expect(serverError("1.2 existe déjà pour Salon : choisis un autre numéro (par ex. 1.2-bureau)."))
       .toBe("1.2 already exists for Salon: pick another number (e.g. 1.2-bureau).");
+    expect(serverError("2.3.0 existe déjà en image générique : choisis un autre numéro (par ex. 2.3.0-salon)."))
+      .toBe("2.3.0 already exists as a generic image: pick another number (e.g. 2.3.0-salon).");
+    expect(serverError("2.3.0 est une image générique : Salon doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte), sinon elle perdrait son jeton."))
+      .toBe("2.3.0 is a generic image: Salon must first run firmware ≥ 2.3.0 built with its .env (USB flash, or OTA of an image built for it), or it would lose its token.");
     expect(serverError("wrong password")).toBe("wrong password");
   });
 });

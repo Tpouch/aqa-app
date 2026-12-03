@@ -11,7 +11,7 @@ import { createKey, deleteKey, listKeys } from "../apikeys.js";
 import { all, get, now, run, type Db } from "../db.js";
 import type { SQLInputValue } from "node:sqlite";
 import { logEvent, redactParams } from "../events.js";
-import { FirmwareStore, tokenCandidates, VERSION_RE } from "../firmware.js";
+import { FirmwareStore, imageKind, tokenCandidates, VERSION_RE } from "../firmware.js";
 import { isTimeZone } from "../localtime.js";
 import {
   AGGREGATE_STEPS, aggregateRows, deviceReport, deviceSummary, findDevice, listDeviceRows,
@@ -21,7 +21,7 @@ import { readNotify, TEST_MESSAGE, type Notifier } from "../notify.js";
 import { ALERT_KINDS } from "../types.js";
 import { hostAllowed, readWebhook, testPayload, type Webhook } from "../webhook.js";
 import type {
-  CommandRow, EventRow, FirmwareRow, UnknownDevice,
+  CommandRow, DeviceStatus, EventRow, FirmwareRow, UnknownDevice,
 } from "../types.js";
 
 const deviceIdParam = z.object({ id: z.string().regex(DEVICE_ID_RE, "id must look like aqa-24A160B3C8F0") });
@@ -412,14 +412,26 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
       if (body.data.type === "ota") {
         const { version } = body.data.params;
         if (!firmware.exists(version)) return reply.code(422).send({ error: `no firmware ${version}` });
-        // The image carries its board's token: on any other board it would be refused by the server for good.
-        const owner = ownerOf(firmware.tokenHashes(version));
-        if (!owner) {
-          return reply.code(422).send({ error: `${version} ne contient le jeton d'aucune carte (jeton changé depuis la compilation ?).` });
-        }
-        if (owner.id !== p.data.id) {
+        if (firmware.kind(version) === "generic") {
+          // No token inside: the board must already keep its own in NVS, or it would
+          // boot without one and be refused by the server for good.
           const target = findDevice(db, p.data.id)!;
-          return reply.code(422).send({ error: `${version} a été compilée pour ${owner.name}, pas pour ${target.name}.` });
+          const status = target.status_json ? JSON.parse(target.status_json) as Partial<DeviceStatus> : null;
+          if (status?.stored_credentials !== true) {
+            return reply.code(422).send({
+              error: `${version} est une image générique : ${target.name} doit d'abord tourner un firmware ≥ 2.3.0 compilé avec son .env (flash USB ou OTA d’une image propre à la carte), sinon elle perdrait son jeton.`,
+            });
+          }
+        } else {
+          // The image carries its board's token: on any other board it would be refused by the server for good.
+          const owner = ownerOf(firmware.tokenHashes(version));
+          if (!owner) {
+            return reply.code(422).send({ error: `${version} ne contient le jeton d'aucune carte (jeton changé depuis la compilation ?).` });
+          }
+          if (owner.id !== p.data.id) {
+            const target = findDevice(db, p.data.id)!;
+            return reply.code(422).send({ error: `${version} a été compilée pour ${owner.name}, pas pour ${target.name}.` });
+          }
         }
         params = { version, ...firmware.signedUrls(cfg.PUBLIC_URL, version, now()) };
       }
@@ -453,10 +465,15 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
       return b ? { id: b.id, name: b.name } : null;
     }
 
+    // A generic image belongs to no board; any other image to the board whose token it holds.
+    function ownerOfVersion(version: string) {
+      return firmware.kind(version) === "generic" ? null : ownerOf(firmware.tokenHashes(version));
+    }
+
     scope.get("/api/v1/firmware", async () => ({
       firmware: firmware.list().map((f): FirmwareRow => {
-        const owner = ownerOf(firmware.tokenHashes(f.version));
-        return { ...f, device_id: owner?.id ?? null, device_name: owner?.name ?? null };
+        const owner = ownerOfVersion(f.version);
+        return { ...f, generic: firmware.kind(f.version) === "generic", device_id: owner?.id ?? null, device_name: owner?.name ?? null };
       }),
     }));
 
@@ -477,18 +494,29 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
       if (!bin || bin.length < 1024) return reply.code(422).send({ error: "firmware: missing or too small" });
       if (bin[0] !== 0xe9) return reply.code(422).send({ error: "firmware: not an ESP32 image (bad magic byte)" });
       if (!sig || sig.length === 0 || sig.length > 1024) return reply.code(422).send({ error: "signature: missing or invalid size" });
-      const owner = ownerOf(tokenCandidates(bin));
+      const generic = imageKind(bin) === "generic";
+      const owner = generic ? null : ownerOf(tokenCandidates(bin));
       if (firmware.exists(version)) {
-        const current = ownerOf(firmware.tokenHashes(version));
-        if (current && current.id !== owner?.id) {
-          const suffix = owner ? owner.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "2" : "2";
-          return reply.code(409).send({
-            error: `${version} existe déjà pour ${current.name} : choisis un autre numéro (par ex. ${version}-${suffix}).`,
-          });
+        // A version keeps its target: one board's image, or the generic image, never swapped silently.
+        const suffix = generic ? "generic"
+          : owner ? owner.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "2" : "2";
+        if (firmware.kind(version) === "generic") {
+          if (!generic) {
+            return reply.code(409).send({
+              error: `${version} existe déjà en image générique : choisis un autre numéro (par ex. ${version}-${suffix}).`,
+            });
+          }
+        } else {
+          const current = ownerOf(firmware.tokenHashes(version));
+          if (current && current.id !== owner?.id) {
+            return reply.code(409).send({
+              error: `${version} existe déjà pour ${current.name} : choisis un autre numéro (par ex. ${version}-${suffix}).`,
+            });
+          }
         }
       }
       firmware.save(version, bin, sig);
-      return reply.code(201).send({ version, size: bin.length, device_id: owner?.id ?? null, device_name: owner?.name ?? null });
+      return reply.code(201).send({ version, size: bin.length, generic, device_id: owner?.id ?? null, device_name: owner?.name ?? null });
     });
 
     scope.delete<{ Params: { version: string } }>("/api/v1/firmware/:version", async (request, reply) => {
@@ -507,7 +535,8 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
           !firmware.verifyLink(version, request.query.exp, request.query.sig, now())) {
         return reply.code(404).send({ error: "not found" });
       }
-      // The image embeds Wi-Fi credentials: no shared cache (Cloudflare) may keep it.
+      // A non-generic image embeds Wi-Fi credentials and a token: no shared cache (Cloudflare)
+      // may keep it. Generic images get the same treatment, so no image is ever cached.
       reply.header("Cache-Control", "private, no-store");
       return reply.sendFile(`${version}/${file}`, firmware.dir, { cacheControl: false });
     });

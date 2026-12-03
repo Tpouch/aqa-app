@@ -267,6 +267,10 @@ export const en: Dict = {
     otherImages: (n: number) => (n === 1
       ? "1 other image isn't offered here: built for another board, or with a token replaced since"
       : `${n} other images aren't offered here: built for another board, or with a token replaced since`),
+    genericOption: (v: string) => `${v} (generic)`,
+    genericHidden: (n: number) => (n === 1
+      ? "1 generic image isn't offered: the board must first run firmware ≥ 2.3.0 built with its .env (USB flash, or OTA of an image built for it)"
+      : `${n} generic images aren't offered: the board must first run firmware ≥ 2.3.0 built with its .env (USB flash, or OTA of an image built for it)`),
     see: " (see ",
     settings: "Settings",
     rollbackTitle: "Roll back to the previous firmware?",
@@ -330,6 +334,8 @@ export const en: Dict = {
     colSent: "Uploaded",
     noBoardTitle: "The image's token matches no board: token changed since it was built?",
     noBoard: "no board",
+    generic: "Generic (all boards)",
+    genericTitle: "Image without a token: installable on any board that keeps its own (firmware ≥ 2.3.0 built with its .env).",
     deleteTitle: (v: string) => `Delete firmware ${v}?`,
     deleteBody: "Updates already in progress to this version will fail.",
     delete: "Delete",

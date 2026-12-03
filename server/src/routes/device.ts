@@ -30,6 +30,8 @@ const framesBody = z.object({
 const statusBody = z.object({
   boot_count: z.number().int(),
   firmware_version: z.string().max(32),
+  // Firmware >= 2.3.0 (a token is stored in NVS); kept with the rest of the body.
+  stored_credentials: z.boolean().optional(),
 }).loose();
 
 const ackBody = z.object({

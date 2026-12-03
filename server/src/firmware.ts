@@ -1,11 +1,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { FirmwareRow } from "./types.js";
+import type { FirmwareRow, ImageKind } from "./types.js";
 
-// Firmware images are NOT public: they embed the board's Wi-Fi credentials
-// and DEVICE_TOKEN (baked in from .env at build time). Boards fetch them via
-// short-lived HMAC-signed links created with each "ota" command.
+// Firmware images are NOT public. A "provisioned" image (and any image older
+// than 2.3.0) embeds the board's Wi-Fi credentials and DEVICE_TOKEN, baked in
+// from .env at build time. A "generic" image (CI build, firmware >= 2.3.0)
+// holds no secret and runs on the credentials the board keeps in NVS, but it is
+// served the same way: boards fetch every image via short-lived HMAC-signed
+// links created with each "ota" command, never from a public URL.
 
 export const VERSION_RE = /^[A-Za-z0-9._-]{1,32}$/;
 export const FILES = { bin: "firmware.bin", sig: "firmware.sig" } as const;
@@ -33,10 +36,26 @@ export function tokenCandidates(bin: Buffer): Set<string> {
   return out;
 }
 
+// Firmware >= 2.3.0 marks its image with one of these ASCII strings
+// (EPITECH_ESP32/docs/api.md). Older images carry neither: "legacy".
+const KIND_MARKERS = {
+  generic: Buffer.from("AQA_IMAGE_KIND:generic"),
+  provisioned: Buffer.from("AQA_IMAGE_KIND:provisioned"),
+} as const;
+
+/** What the image is, from its marker. Both markers at once is never trusted as generic. */
+export function imageKind(bin: Buffer): ImageKind {
+  if (bin.includes(KIND_MARKERS.provisioned)) return "provisioned";
+  if (bin.includes(KIND_MARKERS.generic)) return "generic";
+  return "legacy";
+}
+
+interface ImageInfo { hashes: Set<string>; kind: ImageKind }
+
 export class FirmwareStore {
   readonly dir: string;
-  // Token candidates per version, computed once: an image never changes without save().
-  private readonly hashes = new Map<string, Set<string>>();
+  // Token candidates and kind per version, computed once: an image never changes without save().
+  private readonly info = new Map<string, ImageInfo>();
 
   constructor(dataDir: string, private readonly secret: string) {
     this.dir = path.join(dataDir, "firmware");
@@ -53,7 +72,7 @@ export class FirmwareStore {
       fs.existsSync(this.path(version, "bin")) && fs.existsSync(this.path(version, "sig"));
   }
 
-  list(): Omit<FirmwareRow, "device_id" | "device_name">[] {
+  list(): Omit<FirmwareRow, "device_id" | "device_name" | "generic">[] {
     return fs.readdirSync(this.dir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && this.exists(d.name))
       .map((d) => {
@@ -68,22 +87,32 @@ export class FirmwareStore {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(this.path(version, "bin"), bin);
     fs.writeFileSync(this.path(version, "sig"), sig);
-    this.hashes.delete(version);
+    this.info.delete(version);
+  }
+
+  private scan(version: string): ImageInfo {
+    let info = this.info.get(version);
+    if (!info) {
+      const bin = fs.readFileSync(this.path(version, "bin"));
+      info = { hashes: tokenCandidates(bin), kind: imageKind(bin) };
+      this.info.set(version, info);
+    }
+    return info;
   }
 
   /** Hashes of the token candidates in this version's image (see tokenCandidates). */
   tokenHashes(version: string): Set<string> {
-    let set = this.hashes.get(version);
-    if (!set) {
-      set = tokenCandidates(fs.readFileSync(this.path(version, "bin")));
-      this.hashes.set(version, set);
-    }
-    return set;
+    return this.scan(version).hashes;
+  }
+
+  /** Kind of this version's image (see imageKind). */
+  kind(version: string): ImageKind {
+    return this.scan(version).kind;
   }
 
   remove(version: string) {
     fs.rmSync(path.dirname(this.path(version, "bin")), { recursive: true, force: true });
-    this.hashes.delete(version);
+    this.info.delete(version);
   }
 
   private mac(version: string, exp: number): string {
