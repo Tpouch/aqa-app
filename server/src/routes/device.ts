@@ -32,6 +32,8 @@ const statusBody = z.object({
   firmware_version: z.string().max(32),
   // Firmware >= 2.3.0 (a token is stored in NVS); kept with the rest of the body.
   stored_credentials: z.boolean().optional(),
+  // Firmware >= 2.4.0: saved Wi-Fi networks, most recent first (names only).
+  saved_ssids: z.array(z.string().min(1).max(32)).max(5).optional(),
 }).loose();
 
 const ackBody = z.object({

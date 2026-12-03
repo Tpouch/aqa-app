@@ -418,6 +418,62 @@ describe("wifi command", () => {
     const journal = (await admin("GET", `/api/v1/devices/${DEVICE}/events`)).json().events;
     expect(journal[0].message).toMatch(/wifi terminée/);
   });
+
+  describe("several saved networks (firmware >= 2.4.0)", () => {
+    const multi = { ...status, firmware_version: "2.4.0", saved_ssids: ["ASK4 WiFi", "Maison"] };
+
+    it("stores saved_ssids from the status and returns them", async () => {
+      expect((await device("/status", multi)).statusCode).toBe(200);
+      expect((await admin("GET", `/api/v1/devices/${DEVICE}`)).json().status.saved_ssids).toEqual(["ASK4 WiFi", "Maison"]);
+    });
+
+    it("rejects a malformed saved_ssids", async () => {
+      expect((await device("/status", { ...multi, saved_ssids: "Maison" })).statusCode).toBe(422);
+      expect((await device("/status", { ...multi, saved_ssids: [1] })).statusCode).toBe(422);
+      expect((await device("/status", { ...multi, saved_ssids: [""] })).statusCode).toBe(422);
+      expect((await device("/status", { ...multi, saved_ssids: ["a", "b", "c", "d", "e", "f"] })).statusCode).toBe(422);
+    });
+
+    it("validates forget and save_only", async () => {
+      expect((await cmd({ forget: "" })).statusCode).toBe(422);
+      expect((await cmd({ forget: "x".repeat(33) })).statusCode).toBe(422);
+      expect((await cmd({ forget: "Maison", ssid: "Maison" })).statusCode).toBe(422);
+      expect((await cmd({ reset: true, forget: "Maison" })).statusCode).toBe(422);
+      expect((await cmd({ ssid: "lab", password: "longenough", save_only: "yes" })).statusCode).toBe(422);
+      expect((await cmd({ ssid: "lab", password: "short", save_only: true })).statusCode).toBe(422);
+      expect((await cmd({ forget: "Maison" })).json().params).toEqual({ forget: "Maison" });
+      expect((await cmd({ ssid: "lab", eap_username: "me", eap_password: "secret-eap", save_only: true })).statusCode).toBe(201);
+    });
+
+    it("refuses save_only and forget on a board that keeps a single network", async () => {
+      await device("/status", status); // firmware 2.0.0: no saved_ssids
+      for (const params of [{ forget: "Maison" }, { ssid: "lab", password: "longenough", save_only: true }]) {
+        const res = await cmd(params);
+        expect(res.statusCode).toBe(422);
+        expect(res.json().error).toBe("Chambre ne garde qu'un seul réseau Wi-Fi : enregistrer un réseau sans l'essayer ou en oublier un demande le firmware ≥ 2.4.0.");
+      }
+      // A normal change, a reset, or save_only: false still go through.
+      expect((await cmd({ ssid: "lab", password: "longenough" })).statusCode).toBe(201);
+      expect((await cmd({ ssid: "lab", password: "longenough", save_only: false })).statusCode).toBe(201);
+      expect((await cmd({ reset: true })).statusCode).toBe(201);
+    });
+
+    it("delivers save_only with the password, then wipes it once the board saved it", async () => {
+      await device("/status", multi); // drain
+      const res = await cmd({ ssid: "Bureau", password: "hunter22-secret", save_only: true });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().params).toEqual({ ssid: "Bureau", password: "••••••", save_only: true });
+      const cid = res.json().id;
+      const delivered = (await device("/status", multi)).json().commands;
+      expect(delivered).toEqual([{ id: cid, type: "wifi", params: { ssid: "Bureau", password: "hunter22-secret", save_only: true } }]);
+
+      await device(`/commands/${cid}/ack`, { status: "completed", progress: 100, detail: "saved Bureau (not tried)" });
+      const stored = built.db.prepare("SELECT params_json FROM commands WHERE id = ?").get(cid) as { params_json: string };
+      expect(JSON.parse(stored.params_json)).toEqual({ ssid: "Bureau", password: "••••••", save_only: true });
+      expect((await admin("GET", `/api/v1/devices/${DEVICE}/commands`)).body).not.toContain("hunter22");
+      await device("/status", status);
+    });
+  });
 });
 
 describe("web app serving", () => {

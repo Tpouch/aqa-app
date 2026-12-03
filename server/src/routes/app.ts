@@ -102,20 +102,34 @@ const commandBody = z.discriminatedUnion("type", [
     type: z.literal("wifi"),
     params: z.union([
       z.object({ reset: z.literal(true) }).strict(),
+      // Firmware >= 2.4.0: drop one saved network.
+      z.object({ forget: z.string().min(1).max(32) }).strict(),
       z.object({
         ssid: z.string().min(1).max(32),
         eap_username: z.string().min(1).max(64),
         eap_password: z.string().min(1).max(64),
         eap_identity: z.string().max(64).optional(),
+        save_only: z.boolean().optional(), // firmware >= 2.4.0: saved, not tried
       }).strict(),
       z.object({
         ssid: z.string().min(1).max(32),
         password: z.string().max(63)
           .refine((p) => p.length === 0 || p.length >= 8, "WPA2 password: 8 to 63 characters, or empty for an open network"),
+        save_only: z.boolean().optional(),
       }).strict(),
     ]),
   }),
 ]);
+
+// Firmware older than 2.4.0 keeps a single remote network: it would try a
+// save_only network straight away, and does not know forget. Such a board
+// reports no saved_ssids, so these commands are refused before reaching it.
+function wifiRefusal(params: Record<string, unknown>, statusJson: string | null, name: string): string | null {
+  if (params.save_only !== true && !("forget" in params)) return null;
+  const status = statusJson ? JSON.parse(statusJson) as Partial<DeviceStatus> : null;
+  if (Array.isArray(status?.saved_ssids)) return null;
+  return `${name} ne garde qu'un seul réseau Wi-Fi : enregistrer un réseau sans l'essayer ou en oublier un demande le firmware ≥ 2.4.0.`;
+}
 
 // Params go back to the browser redacted: Wi-Fi passwords never leave the server.
 function toCommand(r: Omit<CommandRow, "params"> & { params_json: string }): CommandRow {
@@ -450,6 +464,11 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
         const refusal = otaRefusal(version, p.data.id);
         if (refusal) return reply.code(422).send({ error: refusal });
         params = { version, ...firmware.signedUrls(cfg.PUBLIC_URL, version, now()) };
+      }
+      if (body.data.type === "wifi") {
+        const target = findDevice(db, p.data.id)!;
+        const refusal = wifiRefusal(params, target.status_json, target.name);
+        if (refusal) return reply.code(422).send({ error: refusal });
       }
       const id = crypto.randomBytes(8).toString("hex");
       const t = now();

@@ -1,4 +1,4 @@
-// The few server errors written in French (firmware routes in server/src/routes/app.ts),
+// The few server errors written in French (firmware and Wi-Fi command routes in server/src/routes/app.ts),
 // shown in English when English is on. Every other server error is already English.
 import { getLang } from "./lang";
 
@@ -12,6 +12,9 @@ const RULES: [RegExp, (...m: string[]) => string][] = [
     (v, s) => `${v} already exists as a generic image: pick another number (e.g. ${s}).`],
   [/^(.+) est une image générique : (.+) doit d'abord tourner un firmware ≥ 2\.3\.0 compilé avec son \.env \(flash USB ou OTA d’une image propre à la carte\), sinon elle perdrait son jeton\.$/s,
     (v, b) => `${v} is a generic image: ${b} must first run firmware ≥ 2.3.0 built with its .env (USB flash, or OTA of an image built for it), or it would lose its token.`],
+  // Wi-Fi command (save_only / forget) on a board that keeps a single network.
+  [/^(.+) ne garde qu'un seul réseau Wi-Fi : enregistrer un réseau sans l'essayer ou en oublier un demande le firmware ≥ 2\.4\.0\.$/s,
+    (b) => `${b} keeps a single Wi-Fi network: saving a network without trying it, or forgetting one, needs firmware ≥ 2.4.0.`],
 ];
 
 export function serverError(message: string): string {

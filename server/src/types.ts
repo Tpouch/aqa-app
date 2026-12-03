@@ -29,6 +29,9 @@ export interface DeviceStatus {
   // Firmware >= 2.3.0: a DEVICE_TOKEN is stored in NVS, so the board can boot a
   // generic image and keep authenticating. Missing (older firmware) means false.
   stored_credentials?: boolean;
+  // Firmware >= 2.4.0: Wi-Fi networks saved on the board, most recent first, 5 at
+  // most, without the .env one and never with a password. Missing on older firmware.
+  saved_ssids?: string[];
 }
 
 export interface FrameRow {
