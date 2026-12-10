@@ -709,6 +709,31 @@ describe("simulated boards", () => {
   });
 });
 
+describe("fault command", () => {
+  const SIM = "aqa-51A000000001";
+  const fault = (id: string, params: unknown) => admin("POST", `/api/v1/devices/${id}/commands`, { type: "fault", params });
+  it("queues a fault for a simulated board", async () => {
+    expect((await admin("POST", "/api/v1/devices", { id: SIM, name: "Amphi A", simulated: true })).statusCode).toBe(201);
+    const res = await fault(SIM, { kind: "co2_spike", duration_s: 300 });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ type: "fault", params: { kind: "co2_spike", duration_s: 300 } });
+  });
+  it("refuses a fault for a physical board", async () => {
+    const res = await fault(DEVICE, { kind: "offline", duration_s: 300 });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toBe("fault commands are only for simulated boards");
+  });
+  it("needs a metric for a sensor fault, and only then", async () => {
+    expect((await fault(SIM, { kind: "sensor", duration_s: 300 })).statusCode).toBe(422);
+    expect((await fault(SIM, { kind: "offline", duration_s: 300, metric: "co2" })).statusCode).toBe(422);
+    expect((await fault(SIM, { kind: "sensor", duration_s: 300, metric: "co2" })).statusCode).toBe(201);
+  });
+  it("bounds the duration", async () => {
+    expect((await fault(SIM, { kind: "offline", duration_s: 59 })).statusCode).toBe(422);
+    expect((await fault(SIM, { kind: "offline", duration_s: 3601 })).statusCode).toBe(422);
+  });
+});
+
 describe("logout", () => {
   it("clears the session", async () => {
     const res = await admin("DELETE", "/api/v1/session");

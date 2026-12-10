@@ -168,6 +168,37 @@ last measurement is older than 2 minutes. Until a board is calibrated, sound is
 shown as a raw amplitude with no zones. The CSV export keeps `snd` and adds
 `snd_db` when calibrated.
 
+## School mode simulator
+
+For the Epitech IoT course, the app can run ten simulated boards next to the
+physical one. Set `SIMULATOR=true` (on Coolify: in the app's environment) and
+redeploy. The simulator runs inside the app's process and talks to it over
+loopback **through the board API**, exactly like the firmware: a simulated
+reading takes the same path as a real one. It never stops the app: a start
+error (for example several physical boards and no `SIM_SOURCE`) is logged and
+the app runs without it.
+
+- **Boards**: `aqa-51A000000001` to `aqa-51A00000000A`, registered as simulated
+  on start (their token is renewed at each start): Amphi A, Amphi B, Salle 101,
+  Salle 102, Salle 203, Bibliothèque, Cafétéria, Labo IoT, Salle serveurs, Hall
+  d'entrée. They show only in School mode and never notify (ntfy, webhook).
+- **Readings**: every 15 s, each room takes the physical board's reading from a
+  few minutes ago (its own lag), applies its own scale and offset, and adds some
+  noise. When the physical board has sent nothing for 15 minutes, the rooms keep
+  using its last reading, marked stale.
+- **Faults**: `offline` (the board goes silent), `sensor` (one metric missing),
+  `co2_spike` (CO₂ up to about +1,600 ppm then back), `weak_wifi` (signal at
+  −90 dBm, one post in three lost and sent later). At random, about one every
+  `SIM_FAULT_EVERY_MIN` minutes across the fleet, 2 to 10 minutes long, at most
+  two boards at once. By hand: **Carte → Simulation** on a simulated board. An
+  `offline` fault opens an alert only past about 8 minutes (3 min to be seen
+  offline, then the rule's 5 min).
+- **Stopping**: with `SIMULATOR` off, the boards stay registered and go offline.
+  Delete them from the app to remove them; the next start registers them again.
+- **On its own** (development, against a running app):
+  `npx tsx --env-file=.env server/src/simulator/main.ts` (`AQA_URL` defaults to
+  `http://127.0.0.1:<PORT>`).
+
 ## Configuration
 
 | Variable | Default | |
@@ -183,6 +214,11 @@ shown as a raw amplitude with no zones. The CSV export keeps `snd` and adds
 | `WEBHOOK_ALLOWED_HOSTS` | empty | Hostnames the alert webhook may post to, comma-separated (bare hostnames). Empty = webhook off |
 | `LOG_LEVEL` | `info` | |
 | `HOST_PORT` | `3090` | Docker Compose only: host port the app is published on (container port 3000) |
+| `SIMULATOR` | `false` | Start the School mode simulator inside the app (see [School mode simulator](#school-mode-simulator)) |
+| `SIM_SOURCE` | empty | Physical board the simulated readings derive from; empty = the only physical board |
+| `SIM_COUNT` | `10` | Simulated boards, 1 to 10 |
+| `SIM_RANDOM_FAULTS` | `true` | Random faults on simulated boards |
+| `SIM_FAULT_EVERY_MIN` | `15` | Mean minutes between two random faults across the fleet |
 
 Alert notifications (ntfy) are not configured here: they are set in the web UI
 (**Alertes → Notifications**) and stored in the database.
@@ -215,7 +251,7 @@ only `échec : vérifie l'URL et le secret`:
 | `GET /api/v1/devices/{id}/frames/aggregate?from&to&step` (key) | Averages (`step`: 60, 300, 900, 3600, 10800, 21600, 86400) |
 | `GET /api/v1/devices/{id}/report?from&to[&prev_from][&kind][&tz]` (key) | Report (*Bilan*) of the period [from, to), at most 32 days, compared with [prev_from, from) (default: the same length just before). `kind` = `week`, `month` or `custom` (only changes the wording), `tz` = IANA time zone for the heat map hours (default: the server's) |
 | `GET /api/v1/devices/{id}/events` (key) | Journal |
-| `GET/POST /api/v1/devices/{id}/commands`, `DELETE …/{cid}` | History, send, cancel (if `pending`) |
+| `GET/POST /api/v1/devices/{id}/commands`, `DELETE …/{cid}` | History, send, cancel (if `pending`). `fault` (`{ kind: offline \| sensor \| co2_spike \| weak_wifi, duration_s: 60–3600, metric }`, `metric` only and always for `sensor`) is refused (422) for physical boards |
 | `GET/POST /api/v1/firmware`, `DELETE …/{version}` | Firmware images (multipart upload: `version`, `firmware`, `signature`) |
 | `GET /firmware/{version}/firmware.bin\|sig?exp&sig` | Download by the board, signed link |
 | `GET /api/v1/alert-rules` (key), `PATCH …/{kind}`, `POST …/reset` | Alert rules: list, update `enabled` / `threshold` / `duration_s`, restore defaults |
