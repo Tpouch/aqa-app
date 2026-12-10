@@ -251,6 +251,16 @@ export const fr = {
     sendTestCap: "Envoyer un test",
   },
   card: {
+    fault: {
+      title: "Simulation",
+      kind: "Panne",
+      kinds: { offline: "Hors ligne", sensor: "Capteur muet", co2_spike: "Pic de CO₂", weak_wifi: "Wi-Fi faible" },
+      metric: "Capteur",
+      duration: "Durée",
+      minutes: (n: number) => `${n} min`,
+      submit: "Déclencher la panne",
+      note: "Une panne « hors ligne » de moins de 8 minutes environ n'ouvre pas d'alerte.",
+    },
     online: "en ligne",
     contact: (ago: string) => `, contact ${ago}`,
     refreshTitle: "La carte renvoie son état (Wi-Fi, capteurs, mémoire).",

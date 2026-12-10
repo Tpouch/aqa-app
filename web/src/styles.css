@@ -676,6 +676,10 @@ div.cp-empty { display: grid; gap: 6px; }
 .cp-row:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .cp-row:disabled { color: var(--muted); cursor: not-allowed; }
 .cp-row.bad { color: var(--bad); }
+/* School mode: fault form of a simulated board. */
+.cp-fault { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding-top: 4px; }
+.cp-fault label { display: grid; gap: 2px; font-size: 12px; }
+.cp-fault p { flex-basis: 100%; margin: 0; }
 .cp-ota { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
 .cp-ota label { margin-right: auto; font-size: 13px; }
 .cp-ota select { min-width: 0; max-width: 100%; }
