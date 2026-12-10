@@ -185,7 +185,7 @@ like the firmware: a simulated reading takes the same path as a real one.
   `aqa-51A00000000A`: Amphi A, Amphi B, Salle 101, Salle 102, Salle 203,
   Bibliothèque, Cafétéria, Labo IoT, Salle serveurs, Hall d'entrée), and a
   physical board's id is never taken over. "Nouveau jeton" does not cut a
-  simulated board off: removing `SIM_KEY` does. Simulated boards show only in
+  simulated board off: removing or changing `SIM_KEY` does. Simulated boards show only in
   School mode and never notify (ntfy, webhook).
 - **Readings**: the simulator reads the physical board through
   `GET /api/v1/sim/source` (with the key; it never holds the admin password).

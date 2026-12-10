@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 
 /** Ids the simulator uses (simulator/rooms.ts simId): the key registers no other id. */
-export const SIM_ID_RE = /^aqa-51A0000000[0-9A-F]{2}$/;
+export const SIM_ID_RE = /^aqa-51A0000000(0[1-9A])$/;
 
 /** Token of a simulated board: HMAC-SHA256(SIM_KEY, board id), hex. Both sides compute it. */
 export function simToken(key: string, id: string): string {

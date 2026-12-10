@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type Built } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
@@ -20,8 +23,8 @@ const nowS = () => Math.floor(Date.now() / 1000);
 let built: Built | null = null;
 afterEach(async () => { await built?.app.close(); built = null; });
 
-async function setup(simKey: string | null = KEY) {
-  built = await buildApp(loadConfig({ ...base, ...(simKey ? { SIM_KEY: simKey } : {}) }), { dataDir: ":memory:" });
+async function setup(simKey: string | null = KEY, dataDir = ":memory:") {
+  built = await buildApp(loadConfig({ ...base, ...(simKey ? { SIM_KEY: simKey } : {}) }), { dataDir });
   const app = built.app;
   const login = await app.inject({ method: "POST", url: "/api/v1/session", payload: { password: PASSWORD } });
   const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
@@ -39,7 +42,7 @@ async function setup(simKey: string | null = KEY) {
 describe("SIM_ID_RE", () => {
   it("covers every simulated room and no real board", () => {
     for (let n = 1; n <= 10; n++) expect(simId(n)).toMatch(SIM_ID_RE);
-    expect(PHYS).not.toMatch(SIM_ID_RE);
+    for (const id of [PHYS, "aqa-51A000000000", "aqa-51A00000000B", "aqa-51A0000000FF"]) expect(id).not.toMatch(SIM_ID_RE);
   });
 });
 
@@ -99,6 +102,29 @@ describe("automatic registration of simulated boards", () => {
     await board(SIM, "/status", boot, simToken(KEY, SIM));
     expect((await admin("POST", `/api/v1/devices/${SIM}/token`)).statusCode).toBe(200);
     expect((await board(SIM, "/status", boot, simToken(KEY, SIM))).statusCode).toBe(200);
+  });
+});
+
+describe("revoking the key", () => {
+  const reopen = async (simKey: string | null, dir: string) => {
+    await built?.app.close();
+    built = null;
+    return setup(simKey, dir);
+  };
+  it("removing or changing SIM_KEY cuts off the boards it registered", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aqa-simkey-"));
+    try {
+      let { board } = await setup(KEY, dir);
+      expect((await board(SIM, "/status", boot, simToken(KEY, SIM))).statusCode).toBe(200);
+      ({ board } = await reopen(null, dir));
+      expect((await board(SIM, "/status", boot, simToken(KEY, SIM))).statusCode).toBe(401);
+      ({ board } = await reopen("j".repeat(40), dir));
+      expect((await board(SIM, "/status", boot, simToken(KEY, SIM))).statusCode).toBe(401);
+    } finally {
+      await built?.app.close();
+      built = null;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
