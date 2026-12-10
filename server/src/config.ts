@@ -33,14 +33,6 @@ const schema = z.object({
   // simulated on first contact (server/src/simkey.ts). Empty = off.
   SIM_KEY: z.string().optional().transform((v) => v || undefined)
     .pipe(z.string().min(32, "SIM_KEY must be at least 32 characters").optional()),
-  // School mode simulator (server/src/simulator): ten simulated boards, off by default.
-  SIMULATOR: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  // Physical board the simulated readings derive from; empty = the only physical board.
-  SIM_SOURCE: z.string().optional().transform((v) => v || undefined),
-  SIM_COUNT: z.coerce.number().int().min(1).max(10).default(10),
-  SIM_RANDOM_FAULTS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  // Mean minutes between two random faults across the fleet.
-  SIM_FAULT_EVERY_MIN: z.coerce.number().positive().default(15),
 });
 
 export type Config = z.infer<typeof schema> & { secureCookies: boolean };

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { bearerToken, DEVICE_ID_RE, safeEqual, sha256Hex } from "../auth.js";
 import { all, get, now, run, tx, type Db } from "../db.js";
 import { logEvent, onContact, onStatus, redactParams } from "../events.js";
-import { simToken } from "../simkey.js";
+import { SIM_ID_RE, simToken } from "../simkey.js";
 
 const RESEND_AFTER_S = 600; // re-deliver a "sent" command never acked
 const MAX_COMMANDS_PER_RESPONSE = 5;
@@ -60,7 +60,8 @@ export function deviceRoutes(app: FastifyInstance, db: Db, simKey?: string) {
       return reply.code(404).send({ error: "unknown device id format" });
     }
     const token = bearerToken(request);
-    const keyOk = !!simKey && !!token && safeEqual(token, simToken(simKey, id));
+    // Only the simulator's own id range: a real board's id is never claimed with the key.
+    const keyOk = !!simKey && !!token && SIM_ID_RE.test(id) && safeEqual(token, simToken(simKey, id));
     let device = get<{ token_hash: string; last_seen: number | null; simulated: number }>(db,
       "SELECT token_hash, last_seen, simulated FROM devices WHERE id = ?", id);
     if (!device && keyOk) {

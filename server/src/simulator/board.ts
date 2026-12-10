@@ -14,7 +14,6 @@ export interface Reply { id: string; ack: Ack; due: number; sendStatus: boolean 
 
 export class SimBoard {
   readonly id: string;
-  token = "";
   boot_count = 1;
   fault: Fault | null = null;
   private bootAt: number;
@@ -54,6 +53,7 @@ export class SimBoard {
       uptime_s: Math.max(0, now - this.bootAt),
       boot_count: this.boot_count,
       firmware_version: "sim-1.0.0",
+      name: this.room.name, // AQA names the board after its room on first contact
       hardware_version: 0,
       ip: `10.51.0.${this.index}`,
       rssi: this.fault?.kind === "weak_wifi" ? WEAK_RSSI : this.room.rssi,
