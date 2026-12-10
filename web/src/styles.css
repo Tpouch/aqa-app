@@ -309,6 +309,7 @@ select.input, .field select { background: var(--bg); }
 }
 .room:focus-visible { outline-offset: 2px; }
 .room-name { display: flex; gap: 6px; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .room:hover .room-name { color: var(--text); }
 .room-mark { flex: none; width: 1ch; }
 .room[aria-current] .room-name { color: var(--text); font-size: 15px; font-weight: 500; }

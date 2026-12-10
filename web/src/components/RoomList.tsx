@@ -19,7 +19,7 @@ export function RoomList({ devices, current, onPick }: {
             <button type="button" className="room" aria-current={shown ? "true" : undefined} onClick={() => onPick(d.id)}>
               <span className="room-name">
                 <span aria-hidden className="room-mark">{shown ? "▸" : ""}</span>
-                {d.name}
+                <span className="room-label">{d.name}</span>
                 <SimTag device={d} />
               </span>
               <span className="room-state">
