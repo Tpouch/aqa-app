@@ -27,8 +27,10 @@ export function findDevice(db: Db, id: string): DeviceDbRow | undefined {
   return get<DeviceDbRow>(db, `SELECT ${DEVICE_COLS} FROM devices WHERE id = ?`, id);
 }
 
-export function listDeviceRows(db: Db): DeviceDbRow[] {
-  return all<DeviceDbRow>(db, `SELECT ${DEVICE_COLS} FROM devices ORDER BY name`);
+/** Every board; `physicalOnly` leaves out the simulated ones (School mode). */
+export function listDeviceRows(db: Db, opts: { physicalOnly?: boolean } = {}): DeviceDbRow[] {
+  const where = opts.physicalOnly ? " WHERE simulated = 0" : "";
+  return all<DeviceDbRow>(db, `SELECT ${DEVICE_COLS} FROM devices${where} ORDER BY name`);
 }
 
 export function calibrationOf(d: DeviceDbRow): SoundCalibration | null {

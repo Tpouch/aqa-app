@@ -175,3 +175,34 @@ describe("alertRules / getWebhook", () => {
     expect(r.data.last.at).toBe("2026-11-24T12:00:00+00:00");
   });
 });
+
+describe("simulated boards (School mode)", () => {
+  const SIM = "aqa-0000000000C1";
+  const sim = (db: Db) =>
+    run(db, "INSERT INTO devices (id, name, token_hash, created_at, simulated) VALUES (?, 'Sim A', 'x', 0, 1)", SIM);
+
+  it("listRooms skips simulated boards", () => {
+    const { db, ctx } = setup();
+    board(db, SALON, "Salon"); sim(db);
+    const r = listRooms(ctx) as { ok: true; data: { rooms: { id: string }[] } };
+    expect(r.data.rooms.map((x) => x.id)).toEqual([SALON]);
+  });
+  it("resolveRoom does not find a simulated board", () => {
+    const { db } = setup();
+    board(db, SALON, "Salon"); sim(db);
+    for (const q of ["Sim A", SIM]) {
+      const r = resolveRoom(db, q);
+      expect(typeof r).toBe("string");
+      expect(r).toContain("Pièce inconnue");
+      expect(r).not.toContain("Sim A (");
+    }
+  });
+  it("listAlerts skips simulated boards", () => {
+    const { db, ctx } = setup();
+    board(db, SALON, "Salon"); sim(db);
+    alert(db, SALON, "co2_high", NOW - 600, null);
+    alert(db, SIM, "co2_high", NOW - 600, null);
+    const rows = (listAlerts(ctx, {}) as { data: { alerts: { room: string }[] } }).data.alerts;
+    expect(rows.map((a) => a.room)).toEqual(["Salon"]);
+  });
+});

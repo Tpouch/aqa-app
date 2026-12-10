@@ -34,14 +34,16 @@ const METRIC_KEYS: Metric[] = ["co2", "pm25", "temp", "hum", "snd"];
 
 const DECIMALS: Record<Metric, number> = { co2: 0, pm25: 0, temp: 1, hum: 1, snd: 0 };
 
-const roomList = (db: Db) => listDeviceRows(db).map((d) => `${d.name} (${d.id})`).join(", ");
+// The agent is personal: simulated boards (School mode) are left out of every tool.
+const physicalRooms = (db: Db) => listDeviceRows(db, { physicalOnly: true });
+const roomList = (db: Db) => physicalRooms(db).map((d) => `${d.name} (${d.id})`).join(", ");
 
 /** The board for an id or a name (case and surrounding spaces ignored); a string is the error message. */
 export function resolveRoom(db: Db, room: string): DeviceDbRow | string {
   const byId = findDevice(db, room);
-  if (byId) return byId;
+  if (byId && !byId.simulated) return byId;
   const key = room.trim().toLocaleLowerCase("fr");
-  const rooms = listDeviceRows(db);
+  const rooms = physicalRooms(db);
   const matches = rooms.filter((d) => d.name.trim().toLocaleLowerCase("fr") === key);
   if (matches.length === 1) return matches[0]!;
   if (matches.length > 1) {
@@ -57,7 +59,7 @@ function zoneTz(ctx: ToolContext, tz: string | undefined): string | null {
 }
 
 export function listRooms(ctx: ToolContext): ToolResult {
-  const rooms = listDeviceRows(ctx.db).map((d) => {
+  const rooms = physicalRooms(ctx.db).map((d) => {
     const s = deviceSummary(ctx.db, d);
     const cal = calibrationOf(d);
     let latest: unknown = null;
@@ -160,7 +162,7 @@ export function listAlerts(
   const rows = all<AlertQueryRow>(ctx.db,
     `SELECT d.name AS name, a.kind, a.threshold, a.started_at, a.ended_at, a.start_value, a.peak_value, a.end_value, a.end_reason
      FROM alerts a JOIN devices d ON d.id = a.device_id
-     WHERE (a.ended_at IS NULL OR a.started_at >= ?) AND (? IS NULL OR a.device_id = ?)
+     WHERE d.simulated = 0 AND (a.ended_at IS NULL OR a.started_at >= ?) AND (? IS NULL OR a.device_id = ?)
      ORDER BY a.started_at DESC, a.id DESC LIMIT ?`,
     since, deviceId, deviceId, limit);
   const alerts = rows.map((r) => ({
