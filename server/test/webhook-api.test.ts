@@ -151,12 +151,33 @@ describe("dispatchAlerts", () => {
       threshold: 1200, value: 1340, started_at: 1, at: 2,
     };
     const t0 = Date.now();
-    dispatchAlerts(built.notifier, built.webhook, [ev]);
+    dispatchAlerts(built.db, built.notifier, built.webhook, [ev]);
     while (ntfy.got.length === 0 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
     expect(ntfy.got.length).toBe(1);
     expect(ntfy.got[0]!.at - t0).toBeLessThan(1000);
     await new Promise((r) => setTimeout(r, 50));
     expect(hang.got.length).toBe(1);
+  });
+
+  it("drops events of simulated boards, keeps the others", async () => {
+    const ntfy = await receiver();
+    const hook = await receiver();
+    await admin("PATCH", "/api/v1/notify", { server: ntfy.url.replace(/\/$/, ""), topic: "aqa-test", enabled: true });
+    await admin("PATCH", "/api/v1/webhook", { url: hook.url, secret: SECRET, enabled: true });
+    run(built.db, "INSERT INTO devices (id, name, token_hash, created_at, simulated) VALUES (?, 'Sim', 'x', 0, 1)",
+      "aqa-0000000000B1");
+    const at = { kind: "co2_high", threshold: 1200, value: 1340, started_at: 1, at: 2 } as const;
+    const sim: AlertEvent = { type: "opened", device_id: "aqa-0000000000B1", device_name: "Sim", ...at };
+    const phys: AlertEvent = { type: "opened", device_id: "aqa-24A160B3C8F0", device_name: "Salon", ...at };
+    dispatchAlerts(built.db, built.notifier, built.webhook, [sim, phys]);
+    const t0 = Date.now();
+    while ((ntfy.got.length === 0 || hook.got.length === 0) && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 100));
+    for (const r of [ntfy, hook]) {
+      expect(r.got.length).toBe(1);
+      expect(r.got[0]!.body).toContain("Salon");
+      expect(r.got[0]!.body).not.toContain("Sim");
+    }
   });
 });
 
