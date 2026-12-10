@@ -31,6 +31,9 @@ const nowS = () => Math.floor(Date.now() / 1000);
 const toSource = (f: Pick<FrameRow, "ts" | "co2" | "pm25" | "temp" | "hum" | "snd">): SourceFrame =>
   ({ ts: f.ts, co2: f.co2, pm25: f.pm25, temp: f.temp, hum: f.hum, snd: f.snd });
 
+/** An ack is done once the server took it (204) or no longer knows the command (404); anything else is retried. */
+export const ackSettled = (status: number): boolean => status === 204 || status === 404;
+
 /** The physical board the readings derive from. */
 export function chooseSource(devices: { id: string; name: string; simulated: boolean }[], wanted?: string): string {
   const physical = devices.filter((d) => !d.simulated);
@@ -70,6 +73,7 @@ export async function startSimulator(o: SimulatorOptions): Promise<{ stop(): Pro
   const needStatus = new Set(boards);
   const outbox = new Map<SimBoard, Reply[]>(boards.map((b) => [b, []]));
   let wasStale = false;
+  let sourceGone = false;
 
   // A board call; on 401 (token replaced from the app) take a new token and retry once.
   const call = async <T>(b: SimBoard, path: string, body: unknown) => {
@@ -81,16 +85,29 @@ export async function startSimulator(o: SimulatorOptions): Promise<{ stop(): Pro
     return r;
   };
 
+  // A refused board call is logged once per board and path until it works again.
+  const failing = new Set<string>();
+  const checked = (b: SimBoard, path: string, status: number, body: unknown, ok: boolean) => {
+    const key = `${b.id} ${path}`;
+    if (ok) { failing.delete(key); return; }
+    if (failing.has(key)) return;
+    failing.add(key);
+    o.log.warn({ board: b.room.name, path, status, error: (body as { error?: string } | null)?.error ?? null }, "board call refused");
+  };
+
   const flushAcks = async (b: SimBoard, now: number) => {
     const queue = outbox.get(b)!;
     for (const r of queue.filter((x) => x.due <= now)) {
-      await call(b, `/commands/${r.id}/ack`, { status: r.ack.status, progress: 100, detail: r.ack.detail || null });
-      queue.splice(queue.indexOf(r), 1);
+      const res = await call(b, `/commands/${r.id}/ack`, { status: r.ack.status, progress: 100, detail: r.ack.detail || null });
+      const done = ackSettled(res.status);
+      checked(b, "/ack", res.status, res.body, done);
+      if (done) queue.splice(queue.indexOf(r), 1); // else kept: retried next tick, so the server does not re-deliver it
     }
   };
 
   const postStatus = async (b: SimBoard, now: number) => {
     const r = await call<{ commands?: Command[] }>(b, "/status", b.status(now, geohash));
+    checked(b, "/status", r.status, r.body, r.status === 200);
     if (r.status === 200) needStatus.delete(b);
     return r.body?.commands ?? [];
   };
@@ -122,6 +139,7 @@ export async function startSimulator(o: SimulatorOptions): Promise<{ stop(): Pro
     const batch = b.batch(now);
     if (batch.length) {
       const r = await call<{ commands?: Command[] }>(b, "/frames", { ...(geohash ? { geohash } : {}), frames: batch });
+      checked(b, "/frames", r.status, r.body, r.status === 200);
       if (r.status === 200) {
         b.sent(batch.length);
         cmds.push(...(r.body?.commands ?? []));
@@ -137,12 +155,21 @@ export async function startSimulator(o: SimulatorOptions): Promise<{ stop(): Pro
     const now = nowS();
     const res = await client.admin<{ frames: FrameRow[] }>("GET",
       `/api/v1/devices/${source}/frames?from=${now - WINDOW_S}&to=${now}`);
+    if (res.status !== 200) throw new Error(`source frames: HTTP ${res.status}`);
     const frames = (res.body?.frames ?? []).map(toSource);
     let fallback: SourceFrame | null = null;
     if (frames.length === 0) {
-      const latest = (await client.admin<DeviceSummary>("GET", `/api/v1/devices/${source}`)).body?.latest;
-      fallback = latest ? toSource(latest) : null;
+      const dev = await client.admin<DeviceSummary>("GET", `/api/v1/devices/${source}`);
+      if (dev.status === 404) {
+        // Deleted (or re-registered under another id): nothing to derive from, say it plainly.
+        if (!sourceGone) o.log.error({ source }, `source board ${source} not found (deleted?): simulated boards send nothing`);
+        sourceGone = true;
+        return;
+      }
+      fallback = dev.body?.latest ? toSource(dev.body.latest) : null;
     }
+    if (sourceGone) o.log.info({ source }, "source board is back");
+    sourceGone = false;
     const stale = frames.length === 0;
     if (stale !== wasStale) {
       o.log.warn({ source }, stale ? "source has no recent frame: simulated frames are stale" : "source is back");

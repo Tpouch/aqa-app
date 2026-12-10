@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type Built } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { AqaClient } from "../src/simulator/client.js";
-import { chooseSource, startSimulator } from "../src/simulator/index.js";
+import { ackSettled, chooseSource, startSimulator } from "../src/simulator/index.js";
 import { simId } from "../src/simulator/rooms.js";
 import type { DeviceSummary } from "../src/types.js";
 
@@ -121,6 +121,26 @@ describe("stale source", () => {
   }, 20000);
 });
 
+describe("errors are not swallowed", () => {
+  it("says so when the source board is gone", async () => {
+    const { admin, start } = await setup();
+    const errors: string[] = [];
+    await start({ count: 1, log: { ...quiet, error: (o: object | string, m?: string) => { errors.push(`${m ?? ""} ${JSON.stringify(o)}`); } } });
+    expect((await admin.admin("DELETE", `/api/v1/devices/${PHYS}`)).status).toBe(204);
+    await until(async () => errors.some((e) => e.includes("source board") && e.includes(PHYS)));
+  }, 20000);
+});
+
+describe("ackSettled", () => {
+  it("an ack is done once the server took it, or forgot the command", () => {
+    expect(ackSettled(204)).toBe(true);
+    expect(ackSettled(404)).toBe(true);
+  });
+  it("anything else is retried at the next tick", () => {
+    for (const s of [401, 422, 429, 500, 503]) expect(ackSettled(s)).toBe(false);
+  });
+});
+
 describe("AqaClient", () => {
   it("logs in again once after a 401", async () => {
     let logins = 0;
@@ -144,6 +164,18 @@ describe("AqaClient", () => {
     const r = await c.admin<{ cookie: string }>("GET", "/api/v1/devices");
     expect(r).toEqual({ status: 200, body: { cookie: "aqa_session=s2" } });
     expect(logins).toBe(2);
+  });
+});
+
+describe("AqaClient timeout", () => {
+  it("gives up on a request that never answers", async () => {
+    const server = http.createServer(() => { /* never answers */ });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    cleanup.push(() => new Promise((r) => { server.closeAllConnections(); server.close(() => r(undefined)); }));
+    const c = new AqaClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, PASSWORD, 200);
+    const t0 = Date.now();
+    await expect(c.device("aqa-51A000000001", "tok", "/frames", {})).rejects.toThrow();
+    expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
 
