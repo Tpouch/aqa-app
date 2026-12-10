@@ -12,6 +12,7 @@ import { ago, fmt } from "../util";
 import { neverSeen, waiting } from "../rooms";
 import { RoomList } from "./RoomList";
 import { SimTag } from "./SimTag";
+import { ModeTag } from "./ModeTag";
 
 // The fixed left column: board, its five current readings (which double as the
 // Mesures page's metric picker), navigation, theme and logout.
@@ -48,7 +49,7 @@ export function Sidebar({ devices, device, onDevice, tab, selection, onSelection
   return (
     <aside className="sidebar" aria-label={t().shell.sidebar}>
       <div className="sb-head">
-        <a href="#/mesures" className="sb-brand">AQA</a>
+        <a href="#/mesures" className="sb-brand">AQA<ModeTag /></a>
         {device && (
           <>
             {devices.length > 1 ? (
