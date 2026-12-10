@@ -29,14 +29,10 @@ const schema = z.object({
   // Built React app; empty disables static serving (API only).
   WEB_DIR: z.string().default(path.resolve(import.meta.dirname, "../../web/dist")),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-  // School mode simulator (server/src/simulator): ten simulated boards, off by default.
-  SIMULATOR: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
-  // Physical board the simulated readings derive from; empty = the only physical board.
-  SIM_SOURCE: z.string().optional().transform((v) => v || undefined),
-  SIM_COUNT: z.coerce.number().int().min(1).max(10).default(10),
-  SIM_RANDOM_FAULTS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
-  // Mean minutes between two random faults across the fleet.
-  SIM_FAULT_EVERY_MIN: z.coerce.number().positive().default(15),
+  // School mode: boards presenting a token derived from this key are registered as
+  // simulated on first contact (server/src/simkey.ts). Empty = off.
+  SIM_KEY: z.string().optional().transform((v) => v || undefined)
+    .pipe(z.string().min(32, "SIM_KEY must be at least 32 characters").optional()),
 });
 
 export type Config = z.infer<typeof schema> & { secureCookies: boolean };

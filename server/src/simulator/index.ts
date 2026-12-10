@@ -1,9 +1,9 @@
-// School mode simulator: ten boards that talk to the app through the board API,
-// with readings derived from the physical board. Started by the server when
-// SIMULATOR=true (server/src/index.ts), or on its own (main.ts).
-import type { DeviceSummary, FrameRow } from "../types.js";
+// School mode simulator: ten boards that talk to AQA through the board API, with
+// readings derived from the physical board. Runs as its own service (main.ts); AQA
+// registers each board on its first call, from the shared SIM_KEY.
+import type { FrameRow } from "../types.js";
 import { SimBoard, type Reply } from "./board.js";
-import { AqaClient } from "./client.js";
+import { AqaClient, type SourceAnswer } from "./client.js";
 import { deriveFrame, pickLagged, type SourceFrame } from "./derive.js";
 import { randomFault } from "./faults.js";
 import { ROOMS } from "./rooms.js";
@@ -17,7 +17,7 @@ export interface SimLog { info: LogFn; warn: LogFn; error: LogFn }
 
 export interface SimulatorOptions {
   baseUrl: string;
-  password: string;
+  key: string;
   source?: string;
   count: number;
   randomFaults: boolean;
@@ -34,56 +34,20 @@ const toSource = (f: Pick<FrameRow, "ts" | "co2" | "pm25" | "temp" | "hum" | "sn
 /** An ack is done once the server took it (204) or no longer knows the command (404); anything else is retried. */
 export const ackSettled = (status: number): boolean => status === 204 || status === 404;
 
-/** The physical board the readings derive from. */
-export function chooseSource(devices: { id: string; name: string; simulated: boolean }[], wanted?: string): string {
-  const physical = devices.filter((d) => !d.simulated);
-  if (wanted) {
-    if (!physical.some((d) => d.id === wanted)) throw new Error(`SIM_SOURCE ${wanted} is not a physical board`);
-    return wanted;
-  }
-  if (physical.length === 1) return physical[0]!.id;
-  const list = physical.map((d) => `${d.name} (${d.id})`).join(", ") || "none";
-  throw new Error(`set SIM_SOURCE to one physical board: ${list}`);
-}
-
 export async function startSimulator(o: SimulatorOptions): Promise<{ stop(): Promise<void> }> {
-  const client = new AqaClient(o.baseUrl, o.password);
+  const client = new AqaClient(o.baseUrl, o.key);
   const rng = o.rng ?? Math.random;
   const tickMs = o.tickMs ?? TICK_MS;
-
-  const devices = (await client.admin<{ devices: DeviceSummary[] }>("GET", "/api/v1/devices")).body.devices;
-  const source = chooseSource(devices, o.source);
   const boards = ROOMS.slice(0, o.count).map((room, i) => new SimBoard(i + 1, room, nowS()));
-  for (const b of boards) {
-    const existing = devices.find((d) => d.id === b.id);
-    if (existing && !existing.simulated) throw new Error(`${b.id} is already a physical board (${existing.name}): not touching it`);
-  }
+  o.log.info({ aqa: o.baseUrl, source: o.source ?? "the only physical board", boards: boards.length }, "simulator started");
 
-  const refreshToken = async (b: SimBoard) => {
-    let r = await client.admin<{ token?: string }>("POST", "/api/v1/devices", { id: b.id, name: b.room.name, simulated: true });
-    if (r.status === 409) r = await client.admin<{ token?: string }>("POST", `/api/v1/devices/${b.id}/token`);
-    if (!r.body?.token) throw new Error(`cannot register ${b.id}: HTTP ${r.status}`);
-    b.token = r.body.token;
-  };
-  for (const b of boards) await refreshToken(b);
-  o.log.info({ source, boards: boards.length }, "simulator started");
-
-  const sourceStatus = devices.find((d) => d.id === source)?.status;
-  const geohash = sourceStatus?.geohash || null;
+  let geohash: string | null = null;
   const needStatus = new Set(boards);
   const outbox = new Map<SimBoard, Reply[]>(boards.map((b) => [b, []]));
   let wasStale = false;
-  let sourceGone = false;
+  let sourceProblem: string | null = null; // logged once until the source answers again
 
-  // A board call; on 401 (token replaced from the app) take a new token and retry once.
-  const call = async <T>(b: SimBoard, path: string, body: unknown) => {
-    let r = await client.device<T>(b.id, b.token, path, body);
-    if (r.status === 401) {
-      await refreshToken(b);
-      r = await client.device<T>(b.id, b.token, path, body);
-    }
-    return r;
-  };
+  const call = <T>(b: SimBoard, path: string, body: unknown) => client.device<T>(b.id, path, body);
 
   // A refused board call is logged once per board and path until it works again.
   const failing = new Set<string>();
@@ -151,25 +115,33 @@ export async function startSimulator(o: SimulatorOptions): Promise<{ stop(): Pro
     if (needStatus.has(b) && !b.silent(now)) handle(b, await postStatus(b, now), now);
   };
 
+  // The source's frames; null when AQA or the source cannot be read (said once per new reason).
+  const readSource = async (now: number): Promise<SourceAnswer | null> => {
+    let problem: string;
+    try {
+      const r = await client.source(o.source, now - WINDOW_S, now);
+      if (r.status === 200) {
+        if (sourceProblem) o.log.info({ source: o.source ?? null }, "source available again");
+        sourceProblem = null;
+        return r.body as SourceAnswer;
+      }
+      problem = (r.body as { error?: string } | null)?.error ?? `HTTP ${r.status}`;
+    } catch (err) {
+      problem = `AQA unreachable at ${o.baseUrl} (${String(err)})`;
+    }
+    if (problem !== sourceProblem) o.log.error({ source: o.source ?? null }, `source unavailable: ${problem}`);
+    sourceProblem = problem;
+    return null;
+  };
+
   const tick = async () => {
     const now = nowS();
-    const res = await client.admin<{ frames: FrameRow[] }>("GET",
-      `/api/v1/devices/${source}/frames?from=${now - WINDOW_S}&to=${now}`);
-    if (res.status !== 200) throw new Error(`source frames: HTTP ${res.status}`);
-    const frames = (res.body?.frames ?? []).map(toSource);
-    let fallback: SourceFrame | null = null;
-    if (frames.length === 0) {
-      const dev = await client.admin<DeviceSummary>("GET", `/api/v1/devices/${source}`);
-      if (dev.status === 404) {
-        // Deleted (or re-registered under another id): nothing to derive from, say it plainly.
-        if (!sourceGone) o.log.error({ source }, `source board ${source} not found (deleted?): simulated boards send nothing`);
-        sourceGone = true;
-        return;
-      }
-      fallback = dev.body?.latest ? toSource(dev.body.latest) : null;
-    }
-    if (sourceGone) o.log.info({ source }, "source board is back");
-    sourceGone = false;
+    const src = await readSource(now);
+    if (!src) return;
+    geohash = src.source.geohash;
+    const frames = src.frames.map(toSource);
+    const fallback = frames.length === 0 && src.source.latest ? toSource(src.source.latest) : null;
+    const source = src.source.id;
     const stale = frames.length === 0;
     if (stale !== wasStale) {
       o.log.warn({ source }, stale ? "source has no recent frame: simulated frames are stale" : "source is back");
