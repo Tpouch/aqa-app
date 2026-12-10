@@ -26,6 +26,9 @@ services:
       WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
       # Time zone agents use for "today" (MCP tools).
       AQA_TZ: ${AQA_TZ:-Europe/Paris}
+      # Not read by the app: listed here so Coolify detects it (it only scans
+      # `environment:`) and fills it in for the `ports:` mapping below.
+      HOST_PORT: ${HOST_PORT:-3090}
       # School mode: ten simulated boards inside this container (off by default).
       SIMULATOR: ${SIMULATOR:-false}
       SIM_SOURCE: ${SIM_SOURCE:-}
