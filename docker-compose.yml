@@ -26,6 +26,12 @@ services:
       WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
       # Time zone agents use for "today" (MCP tools).
       AQA_TZ: ${AQA_TZ:-Europe/Paris}
+      # School mode: ten simulated boards inside this container (off by default).
+      SIMULATOR: ${SIMULATOR:-false}
+      SIM_SOURCE: ${SIM_SOURCE:-}
+      SIM_COUNT: ${SIM_COUNT:-10}
+      SIM_RANDOM_FAULTS: ${SIM_RANDOM_FAULTS:-true}
+      SIM_FAULT_EVERY_MIN: ${SIM_FAULT_EVERY_MIN:-15}
       DATA_DIR: /data
       PORT: "3000"
     volumes:
