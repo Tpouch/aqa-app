@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp, type Built } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
-import { chooseSource, simToken } from "../src/simkey.js";
+import { chooseSource, SIM_ID_RE, simToken } from "../src/simkey.js";
+import { simId } from "../src/simulator/rooms.js";
 import type { DeviceSummary, UnknownDevice } from "../src/types.js";
 
 const PASSWORD = "correct horse battery";
@@ -34,6 +35,13 @@ async function setup(simKey: string | null = KEY) {
     app.inject({ method: "GET", url: `/api/v1/sim/source${query}`, headers: key ? { authorization: `Bearer ${key}` } : {} });
   return { admin, board, listing, register, source };
 }
+
+describe("SIM_ID_RE", () => {
+  it("covers every simulated room and no real board", () => {
+    for (let n = 1; n <= 10; n++) expect(simId(n)).toMatch(SIM_ID_RE);
+    expect(PHYS).not.toMatch(SIM_ID_RE);
+  });
+});
 
 describe("simToken", () => {
   it("is a stable 64-hex HMAC, one per board", () => {
@@ -71,6 +79,13 @@ describe("automatic registration of simulated boards", () => {
     const { devices, unknown } = await listing();
     expect(devices).toHaveLength(0);
     expect(unknown.map((u) => u.id)).toContain(SIM);
+  });
+  it("only in the simulator's id range: a real board's id is never claimed with the key", async () => {
+    const { board, listing } = await setup();
+    expect((await board(PHYS, "/status", { ...boot, name: "Faux" }, simToken(KEY, PHYS))).statusCode).toBe(401);
+    const { devices, unknown } = await listing();
+    expect(devices).toHaveLength(0);
+    expect(unknown.map((u) => u.id)).toContain(PHYS);
   });
   it("never takes over a physical board", async () => {
     const { board, listing, register } = await setup();

@@ -27,15 +27,5 @@ describe("AQA_TZ", () => {
 });
 
 describe("simulator variables", () => {
-  it("off by default, 10 boards, random faults every 15 min", () => {
-    const cfg = loadConfig(base);
-    expect(cfg).toMatchObject({ SIMULATOR: false, SIM_COUNT: 10, SIM_RANDOM_FAULTS: true, SIM_FAULT_EVERY_MIN: 15 });
-    expect(cfg.SIM_SOURCE).toBeUndefined();
-  });
-  it("reads them", () => {
-    const cfg = loadConfig({ ...base, SIMULATOR: "true", SIM_SOURCE: "aqa-24A160B3C8F0", SIM_COUNT: "4", SIM_RANDOM_FAULTS: "false", SIM_FAULT_EVERY_MIN: "2.5" });
-    expect(cfg).toMatchObject({ SIMULATOR: true, SIM_SOURCE: "aqa-24A160B3C8F0", SIM_COUNT: 4, SIM_RANDOM_FAULTS: false, SIM_FAULT_EVERY_MIN: 2.5 });
-  });
-  it("refuses more than 10 boards", () => expect(() => loadConfig({ ...base, SIM_COUNT: "11" })).toThrow(/SIM_COUNT/));
-  it("an empty SIM_SOURCE means none", () => expect(loadConfig({ ...base, SIM_SOURCE: "" }).SIM_SOURCE).toBeUndefined());
+  it("belong to the simulator service now", () => expect(loadConfig(base)).not.toHaveProperty("SIMULATOR"));
 });

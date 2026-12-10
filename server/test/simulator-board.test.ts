@@ -28,6 +28,7 @@ describe("SimBoard.handleCommand", () => {
     expect(b.silent(T0 + 10)).toBe(true);
     expect(b.silent(T0 + 20)).toBe(false);
     expect(b.status(T0 + 20, "u09").uptime_s).toBe(0);
+    expect(b.status(T0 + 20, "u09").name).toBe(b.room.name); // AQA names the board on first contact
   });
   it("fault: starts it and says until when", () => {
     const b = board();
