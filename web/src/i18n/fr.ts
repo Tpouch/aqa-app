@@ -14,6 +14,7 @@ export const fr = {
     label: {
       status: "Rapport d'état", restart: "Redémarrage", rollback: "Retour au firmware précédent",
       geohash: "Changement de position", config: "Paramètres", ota: "Mise à jour du firmware", wifi: "Changement de Wi-Fi",
+      fault: "Panne simulée",
     },
     state: { pending: "En attente", sent: "Transmise", in_progress: "En cours", completed: "Terminée", failed: "Échec" },
   },

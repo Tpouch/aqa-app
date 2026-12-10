@@ -7,8 +7,12 @@ export type Metric = (typeof METRICS)[number];
 // How a value reads: inside the good zone, worth watching, or bad.
 export type Tone = "good" | "warn" | "bad";
 
-export const COMMAND_TYPES = ["status", "config", "geohash", "restart", "ota", "rollback", "wifi"] as const;
+export const COMMAND_TYPES = ["status", "config", "geohash", "restart", "ota", "rollback", "wifi", "fault"] as const;
 export type CommandType = (typeof COMMAND_TYPES)[number];
+
+// Faults a simulated board (School mode) can be put in, by hand or at random.
+export const FAULT_KINDS = ["offline", "sensor", "co2_spike", "weak_wifi"] as const;
+export type FaultKind = (typeof FAULT_KINDS)[number];
 export type CommandState = "pending" | "sent" | "in_progress" | "completed" | "failed";
 
 export interface DeviceStatus {

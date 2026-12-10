@@ -15,6 +15,7 @@ export const en: Dict = {
     label: {
       status: "Status report", restart: "Restart", rollback: "Roll back to the previous firmware",
       geohash: "Location change", config: "Settings", ota: "Firmware update", wifi: "Wi-Fi change",
+      fault: "Simulated fault",
     },
     state: { pending: "Waiting", sent: "Sent", in_progress: "In progress", completed: "Done", failed: "Failed" },
   },
