@@ -7,6 +7,7 @@ import type { Selection } from "../selection";
 import { t } from "../i18n/dict";
 import { applyTheme, readTheme, type Theme } from "../theme";
 import { LangToggle } from "./LangToggle";
+import { setMode, useMode } from "../mode";
 import { ago, fmt } from "../util";
 import { neverSeen, waiting } from "../rooms";
 import { RoomList } from "./RoomList";
@@ -128,7 +129,7 @@ export function Sidebar({ devices, device, onDevice, tab, selection, onSelection
   );
 }
 
-// Language and theme toggles and logout; shared by the column and the first-run screen.
+// Language, theme and School mode toggles and logout; shared by the column and the first-run screen.
 export function SessionTools({ onLogout }: { onLogout: () => void }) {
   // The attribute set before first paint is the truth, even when storage is blocked.
   const [theme, setTheme] = useState<Theme>(() => {
@@ -136,6 +137,7 @@ export function SessionTools({ onLogout }: { onLogout: () => void }) {
     return t === "light" || t === "dark" ? t : readTheme();
   });
   const nextTheme = theme === "dark" ? "light" : "dark";
+  const toSchool = useMode() !== "school";
   return (
     <div className="sb-tools">
       <LangToggle />
@@ -143,6 +145,11 @@ export function SessionTools({ onLogout }: { onLogout: () => void }) {
       <button type="button" className="sb-link" aria-label={t().session.toTheme(nextTheme === "light")}
               onClick={() => { applyTheme(nextTheme); setTheme(nextTheme); }}>
         ◐ {t().session.theme(nextTheme === "light")}
+      </button>
+      <span aria-hidden className="muted">·</span>
+      <button type="button" className="sb-link" aria-label={t().session.toMode(toSchool)}
+              onClick={() => setMode(toSchool ? "school" : "normal")}>
+        {t().session.mode(toSchool)}
       </button>
       <span aria-hidden className="muted">·</span>
       <button type="button" className="sb-link" onClick={onLogout}>{t().session.logout}</button>

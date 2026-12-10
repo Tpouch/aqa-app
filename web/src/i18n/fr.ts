@@ -5,6 +5,8 @@ export const fr = {
     toTheme: (light: boolean) => `Passer au thème ${light ? "clair" : "sombre"}`,
     theme: (light: boolean) => (light ? "clair" : "sombre"),
     logout: "déconnexion",
+    toMode: (school: boolean) => (school ? "Passer en mode School" : "Revenir au mode normal"),
+    mode: (school: boolean) => (school ? "School" : "normal"),
   },
   time: { never: "jamais", justNow: "à l'instant", d: "j" },
   tabs: { mesures: "Mesures", bilan: "Bilan", alertes: "Alertes", carte: "Carte", reglages: "Réglages", infos: "Infos", ajouter: "Ajouter une carte" },

@@ -17,6 +17,7 @@ describe("Sidebar, une seule carte jamais connectée", () => {
                pending={0} alerts={0} unknown={0} onLogout={() => {}} now={0} />);
     expect(out).toContain("en attente du premier contact");
     expect(out).not.toContain("hors ligne");
+    expect(out).toContain("Passer en mode School");
   });
 });
 
@@ -29,7 +30,7 @@ describe("Sidebar in English", () => {
         <Sidebar devices={[fresh]} device={fresh} onDevice={() => {}} tab="mesures"
                  selection={{ view: "single", metric: "co2", grid: ["co2"], compare: null, smoothing: "smooth" }} onSelection={() => {}}
                  pending={0} alerts={0} unknown={2} onLogout={() => {}} now={0} />);
-      for (const s of ["waiting for first contact", "Measures", "Report", "log out", "2 unknown boards are trying to connect", "Temperature"]) {
+      for (const s of ["Switch to School mode", "waiting for first contact", "Measures", "Report", "log out", "2 unknown boards are trying to connect", "Temperature"]) {
         expect(out).toContain(s);
       }
       expect(out).not.toMatch(/déconnexion|Mesures|en attente/);
