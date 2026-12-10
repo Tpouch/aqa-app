@@ -45,8 +45,9 @@ services:
   # School mode: ten simulated boards derived from the physical one, talking to
   # the app through the board API like real boards. Off (idle) without SIM_KEY.
   simulator:
+    # Same Dockerfile as the app (cached layers), no shared image tag: two services
+    # building one tag at once can collide.
     build: .
-    image: aqa-app
     command: ["node", "server/dist/simulator/main.js"]
     restart: unless-stopped
     depends_on:
@@ -61,6 +62,10 @@ services:
     # The image's healthcheck probes the app on port 3000, which this service is not.
     healthcheck:
       disable: true
+    # The image declares VOLUME /data; the simulator stores nothing, so no volume
+    # (an anonymous one would pile up at every redeploy).
+    tmpfs:
+      - /data
 
 volumes:
   aqa-data:

@@ -1,7 +1,7 @@
 // Routes called by the boards. Contract: EPITECH_ESP32/docs/api.md §2-3.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { bearerToken, DEVICE_ID_RE, safeEqual, sha256Hex } from "../auth.js";
+import { bearerToken, DEVICE_ID_RE, newDeviceToken, safeEqual, sha256Hex } from "../auth.js";
 import { all, get, now, run, tx, type Db } from "../db.js";
 import { logEvent, onContact, onStatus, redactParams } from "../events.js";
 import { SIM_ID_RE, simToken } from "../simkey.js";
@@ -65,11 +65,14 @@ export function deviceRoutes(app: FastifyInstance, db: Db, simKey?: string) {
     let device = get<{ token_hash: string; last_seen: number | null; simulated: number }>(db,
       "SELECT token_hash, last_seen, simulated FROM devices WHERE id = ?", id);
     if (!device && keyOk) {
+      // Stored token: a random one nobody holds, so the board passes only while its key
+      // token is valid (removing or changing SIM_KEY cuts it off); "Nouveau jeton" still works.
+      const tokenHash = sha256Hex(newDeviceToken());
       run(db, "INSERT INTO devices (id, name, token_hash, created_at, simulated) VALUES (?, ?, ?, ?, 1)",
-          id, simName(request.body, id), sha256Hex(token!), now());
+          id, simName(request.body, id), tokenHash, now());
       run(db, "DELETE FROM unknown_devices WHERE id = ?", id);
       request.log.info({ device: id }, "simulated board registered from SIM_KEY");
-      device = { token_hash: sha256Hex(token!), last_seen: null, simulated: 1 };
+      device = { token_hash: tokenHash, last_seen: null, simulated: 1 };
     }
     if (!device) {
       const t = now();
