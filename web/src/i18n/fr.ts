@@ -35,6 +35,7 @@ export const fr = {
     offline: "hors ligne",
     noReading: "aucune mesure",
     good: "bon",
+    simulated: "simulée",
   },
   shell: {
     sidebar: "Carte et relevés",

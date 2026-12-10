@@ -11,6 +11,7 @@ import { setMode, useMode } from "../mode";
 import { ago, fmt } from "../util";
 import { neverSeen, waiting } from "../rooms";
 import { RoomList } from "./RoomList";
+import { SimTag } from "./SimTag";
 
 // The fixed left column: board, its five current readings (which double as the
 // Mesures page's metric picker), navigation, theme and logout.
@@ -63,6 +64,7 @@ export function Sidebar({ devices, device, onDevice, tab, selection, onSelection
                 <span className={device.online ? "tone-good" : "muted"} aria-hidden>{device.online ? "●" : "○"}</span>
                 {device.online && <span className="sr-only">{t().shell.online}</span>}
                 <span className="sb-name" title={device.name}>{device.name}</span>
+                <SimTag device={device} />
                 {!device.online && <span className="sb-offline">{neverSeen(device) ? waiting() : t().rooms.offline}</span>}
               </div>
             )}

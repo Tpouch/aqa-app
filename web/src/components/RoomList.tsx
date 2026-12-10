@@ -1,6 +1,7 @@
 import type { DeviceSummary } from "../../../server/src/types";
 import { roomState } from "../rooms";
 import { t } from "../i18n/dict";
+import { SimTag } from "./SimTag";
 
 // Every board, one line each: name, worst zone now, open alerts. Picking one shows it.
 export function RoomList({ devices, current, onPick }: {
@@ -19,6 +20,7 @@ export function RoomList({ devices, current, onPick }: {
               <span className="room-name">
                 <span aria-hidden className="room-mark">{shown ? "▸" : ""}</span>
                 {d.name}
+                <SimTag device={d} />
               </span>
               <span className="room-state">
                 <span className={st.tone === "off" ? "muted" : `tone-${st.tone}`}>{st.word}</span>

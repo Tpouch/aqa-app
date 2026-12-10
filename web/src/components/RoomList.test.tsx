@@ -20,3 +20,12 @@ describe("RoomList", () => {
     expect(html).toContain("1 alerte en cours");
   });
 });
+
+describe("RoomList, carte simulée", () => {
+  it("marque la carte simulée, pas la physique", () => {
+    const sim = { ...board("aqa-S", "Labo"), simulated: true } as DeviceSummary;
+    const out = renderToStaticMarkup(<RoomList devices={[board("aqa-A", "Chambre"), sim]} current="aqa-A" onPick={() => {}} />);
+    expect(out.match(/simulée/g)).toHaveLength(1);
+    expect(out.indexOf("simulée")).toBeGreaterThan(out.indexOf("Labo"));
+  });
+});

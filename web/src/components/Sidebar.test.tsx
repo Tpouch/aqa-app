@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DeviceSummary } from "../../../server/src/types";
-import { Sidebar } from "./Sidebar";
+import { SessionTools, Sidebar } from "./Sidebar";
 
 const fresh = {
   id: "aqa-24A160B3C8F0", name: "Bureau", created_at: 0, last_seen: null, online: false, status: null, status_at: null,
@@ -37,5 +37,22 @@ describe("Sidebar in English", () => {
     } finally {
       setLang("fr", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
     }
+  });
+});
+
+describe("Sidebar, carte simulée", () => {
+  it("dit que la seule carte affichée est simulée", () => {
+    const sim = { ...fresh, simulated: true } as DeviceSummary;
+    const out = renderToStaticMarkup(
+      <Sidebar devices={[sim]} device={sim} onDevice={() => {}} tab="mesures"
+               selection={{ view: "single", metric: "co2", grid: ["co2"], compare: null, smoothing: "smooth" }} onSelection={() => {}}
+               pending={0} alerts={0} unknown={0} onLogout={() => {}} now={0} />);
+    expect(out).toContain("simulée");
+  });
+});
+
+describe("SessionTools (écran de première carte)", () => {
+  it("garde le bouton du mode, pour revenir en School quand le mode normal n'a aucune carte", () => {
+    expect(renderToStaticMarkup(<SessionTools onLogout={() => {}} />)).toContain("Passer en mode School");
   });
 });

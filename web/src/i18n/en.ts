@@ -36,6 +36,7 @@ export const en: Dict = {
     offline: "offline",
     noReading: "no reading",
     good: "good",
+    simulated: "simulated",
   },
   shell: {
     sidebar: "Board and readings",
