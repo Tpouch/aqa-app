@@ -71,8 +71,8 @@ docker compose up -d --build
 docker compose logs -f app
 ```
 
-The app is published on every interface of the host, port `3090` (port 3000
-inside the container), so a reverse proxy on another machine can reach it at
+The app is published on every interface of the host, port `3090` by default
+(set `HOST_PORT` to change it; port 3000 inside the container), so a reverse proxy on another machine can reach it at
 `http://<host IP>:3090`. Don't forward that port on your router: only the proxy
 should face the Internet. The data (SQLite database and firmware images) lives in the named
 Docker volume `aqa-data`, mounted on `/data`. Docker creates it with the right
@@ -182,6 +182,7 @@ shown as a raw amplitude with no zones. The CSV export keeps `snd` and adds
 | `TRUST_PROXY` | `true` | Client IP taken from `X-Forwarded-For` |
 | `WEBHOOK_ALLOWED_HOSTS` | empty | Hostnames the alert webhook may post to, comma-separated (bare hostnames). Empty = webhook off |
 | `LOG_LEVEL` | `info` | |
+| `HOST_PORT` | `3090` | Docker Compose only: host port the app is published on (container port 3000) |
 
 Alert notifications (ntfy) are not configured here: they are set in the web UI
 (**Alertes → Notifications**) and stored in the database.

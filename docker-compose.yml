@@ -5,9 +5,9 @@
 # `.env` file next to this one (see .env.example).
 # Variables marked `:?` are required: the deployment stops if they are empty.
 #
-# The app is published on every interface of the host, port 3090 (container
-# port 3000), so a reverse proxy on another machine of the network (Nginx Proxy
-# Manager…) can reach it at http://<host IP>:3090. Don't forward this port on
+# The app is published on every interface of the host, port HOST_PORT (3090 by
+# default; container port 3000), so a reverse proxy on another machine of the
+# network (Nginx Proxy Manager…) can reach it at http://<host IP>:3090. Don't forward this port on
 # the router: only the proxy should be exposed to the Internet.
 
 services:
@@ -34,7 +34,7 @@ services:
       # root and the app would fail with "unable to open database file".
       - aqa-data:/data
     ports:
-      - "3090:3000"
+      - "${HOST_PORT:-3090}:3000"
 
 volumes:
   aqa-data:
