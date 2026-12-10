@@ -9,7 +9,8 @@ import { t } from "./i18n/dict";
 import { useLang } from "./i18n/lang";
 import { Login } from "./pages/Login";
 import { Setup } from "./pages/Setup";
-import { sortDevices } from "./rooms";
+import { chooseDevice, sortDevices, visibleDevices } from "./rooms";
+import { useMode } from "./mode";
 import { tabLabel } from "./i18n/vocab";
 import { parseRoute, type Tab } from "./routes";
 import { useSelection } from "./selection";
@@ -70,8 +71,10 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const now = useNow();
 
   // Sorted once: the column, the phone's sheet and the default board all follow this order.
-  const list = useMemo(() => sortDevices(devices.data?.devices ?? []), [devices.data]);
-  const device = list.find((d) => d.id === chosen) ?? list[0];
+  const mode = useMode();
+  // Normal mode hides simulated boards (School mode); a hidden board falls back to the first shown.
+  const list = useMemo(() => sortDevices(visibleDevices(devices.data?.devices ?? [], mode)), [devices.data, mode]);
+  const device = chooseDevice(list, chosen);
   const logout = () => { api.logout().finally(onLogout); };
 
   useEffect(() => {

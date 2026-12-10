@@ -9,7 +9,7 @@ import Fastify, { type FastifyInstance, type onRequestHookHandler } from "fastif
 import { AGENT_RATE_LIMIT, SESSION_COOKIE } from "./auth.js";
 import type { Config } from "./config.js";
 import { CHECK_EVERY_S, checkAlerts, type AlertEvent } from "./alerts.js";
-import { now, openDb, run, type Db } from "./db.js";
+import { all, now, openDb, run, type Db } from "./db.js";
 import { FirmwareStore } from "./firmware.js";
 import { Notifier } from "./notify.js";
 import { Webhook } from "./webhook.js";
@@ -26,10 +26,16 @@ export interface Built {
   webhook: Webhook;
 }
 
-/** Hands one tick of alert events to every channel; neither is awaited, so a slow one never delays the other. */
-export function dispatchAlerts(notifier: Notifier, webhook: Webhook, events: AlertEvent[]): void {
-  void notifier.alerts(events);
-  void webhook.alerts(events);
+/**
+ * Hands one tick of alert events to every channel; neither is awaited, so a slow one never delays the other.
+ * Simulated boards (School mode) never notify: their alerts stay in the app.
+ */
+export function dispatchAlerts(db: Db, notifier: Notifier, webhook: Webhook, events: AlertEvent[]): void {
+  if (events.length === 0) return;
+  const simulated = new Set(all<{ id: string }>(db, "SELECT id FROM devices WHERE simulated = 1").map((d) => d.id));
+  const real = events.filter((e) => !simulated.has(e.device_id));
+  void notifier.alerts(real);
+  void webhook.alerts(real);
 }
 
 export async function buildApp(cfg: Config, opts: { dataDir?: string } = {}): Promise<Built> {
@@ -102,7 +108,7 @@ export async function buildApp(cfg: Config, opts: { dataDir?: string } = {}): Pr
   const alertTimer = setInterval(() => {
     try {
       // Sent after the commit, not awaited: a slow ntfy never delays detection.
-      dispatchAlerts(notifier, webhook, checkAlerts(db, now(), serverStart));
+      dispatchAlerts(db, notifier, webhook, checkAlerts(db, now(), serverStart));
     } catch (err) {
       app.log.error({ err }, "alerts check failed");
     }

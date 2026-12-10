@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { DeviceSummary, FrameRow } from "../../server/src/types";
-import { otherAlerts, roomState, sortDevices } from "./rooms";
+import { chooseDevice, otherAlerts, roomState, sortDevices, visibleDevices } from "./rooms";
 
 const frame = (over: Partial<FrameRow> = {}): FrameRow => ({
   ts: 0, ts_estimated: false, geohash: null, snd: 100, co2: 500, pm25: 5, hum: 50, temp: 21, stale: false, ...over,
 });
 const board = (over: Partial<DeviceSummary> = {}): DeviceSummary => ({
   id: "aqa-A", name: "A", created_at: 0, last_seen: 0, online: true, status: null, status_at: null,
-  latest: frame(), sound_calibration: null, open_alerts: 0, ...over,
+  latest: frame(), sound_calibration: null, open_alerts: 0, simulated: false, ...over,
 });
 
 describe("roomState", () => {
@@ -44,4 +44,21 @@ describe("sortDevices", () => {
     expect(sortDevices(list).map((d) => d.name)).toEqual(["bureau 9", "bureau 10", "Chambre", "Étage", "salon"]);
     expect(list.map((d) => d.name)).toEqual(names); // la liste d'origine ne bouge pas
   });
+});
+
+describe("visibleDevices (mode School)", () => {
+  const phys = board({ id: "aqa-P", name: "Phys" });
+  const sim = board({ id: "aqa-S", name: "Sim", simulated: true });
+  it("le mode normal cache les cartes simulées", () => expect(visibleDevices([phys, sim], "normal")).toEqual([phys]));
+  it("le mode School montre tout", () => expect(visibleDevices([phys, sim], "school")).toEqual([phys, sim]));
+  it("seulement des simulées en mode normal : rien", () => expect(visibleDevices([sim], "normal")).toEqual([]));
+});
+
+describe("chooseDevice", () => {
+  const phys = board({ id: "aqa-P", name: "Phys" });
+  const sim = board({ id: "aqa-S", name: "Sim", simulated: true });
+  it("garde la carte choisie si elle est visible", () => expect(chooseDevice([phys, sim], "aqa-S")).toBe(sim));
+  it("carte choisie cachée en repassant en normal : la première visible", () =>
+    expect(chooseDevice(visibleDevices([phys, sim], "normal"), "aqa-S")).toBe(phys));
+  it("aucune carte visible : rien", () => expect(chooseDevice([], "aqa-S")).toBeUndefined());
 });

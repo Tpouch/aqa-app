@@ -6,6 +6,8 @@ export const en: Dict = {
     toTheme: (light: boolean) => `Switch to ${light ? "light" : "dark"} theme`,
     theme: (light: boolean) => (light ? "light" : "dark"),
     logout: "log out",
+    toMode: (school: boolean) => (school ? "Switch to School mode" : "Back to normal mode"),
+    mode: (school: boolean) => (school ? "School" : "normal"),
   },
   time: { never: "never", justNow: "just now", d: "d" },
   tabs: { mesures: "Measures", bilan: "Report", alertes: "Alerts", carte: "Board", reglages: "Settings", infos: "Info", ajouter: "Add a board" },
@@ -34,6 +36,7 @@ export const en: Dict = {
     offline: "offline",
     noReading: "no reading",
     good: "good",
+    simulated: "simulated",
   },
   shell: {
     sidebar: "Board and readings",

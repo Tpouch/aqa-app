@@ -336,12 +336,13 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
         id: z.string().trim().toUpperCase().transform((s) => s.replace(/^AQA-/, "aqa-"))
           .pipe(z.string().regex(DEVICE_ID_RE, "id must look like aqa-24A160B3C8F0")),
         name: z.string().trim().min(1).max(60),
+        simulated: z.boolean().optional(),
       }).safeParse(request.body);
       if (!body.success) return reply.code(422).send({ error: body.error.issues[0]?.message });
       if (findDevice(db, body.data.id)) return reply.code(409).send({ error: "device already registered" });
       const token = newDeviceToken();
-      run(db, "INSERT INTO devices (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)",
-          body.data.id, body.data.name, sha256Hex(token), now());
+      run(db, "INSERT INTO devices (id, name, token_hash, created_at, simulated) VALUES (?, ?, ?, ?, ?)",
+          body.data.id, body.data.name, sha256Hex(token), now(), body.data.simulated ? 1 : 0);
       run(db, "DELETE FROM unknown_devices WHERE id = ?", body.data.id);
       // The token is only ever shown here; the database keeps its hash.
       return reply.code(201).send({ device: deviceSummary(db, findDevice(db, body.data.id)!), token });

@@ -22,6 +22,7 @@
   --margin-band: rgb(233 229 220 / 0.10);
   --scrim: rgb(0 0 0 / 0.6);
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --school: #6aa9ff;        /* School mode marker, not a zone: 7.8:1 */
   color-scheme: dark;
 }
 
@@ -41,6 +42,7 @@
   --margin: #6b665c;
   --margin-band: rgb(28 27 25 / 0.08);
   --scrim: rgb(28 27 25 / 0.35);
+  --school: #2f5fa8;        /* 5.6:1 on --bg */
   color-scheme: light;
 }
 
@@ -274,6 +276,20 @@ select.input, .field select { background: var(--bg); }
 
 .sb-head { display: grid; gap: 2px; padding: 0 16px 12px; min-width: 0; }
 .sb-brand { font-weight: 600; letter-spacing: 0.14em; text-decoration: none; justify-self: start; }
+/* School mode (src/mode.ts): a strip across the top and a tag after the brand, so the mode reads at a glance. */
+:root[data-mode="school"] body::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 70;
+  background: var(--school); pointer-events: none;
+}
+.mode-tag {
+  display: inline-block; margin-left: 8px; padding: 0 4px; border: 1px solid var(--school);
+  color: var(--school); font-size: 10px; font-weight: 600; letter-spacing: 0.1em; vertical-align: middle;
+}
+/* A simulated board: muted and dashed, so it reads without colour. */
+.sim-tag {
+  flex: none; margin-left: 6px; padding: 0 4px; border: 1px dashed var(--muted);
+  color: var(--muted); font-size: 10px; font-weight: 400; letter-spacing: 0;
+}
 .sb-device { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
 .sb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Several boards: one line per room (components/RoomList.tsx), shown one first. */
@@ -293,6 +309,7 @@ select.input, .field select { background: var(--bg); }
 }
 .room:focus-visible { outline-offset: 2px; }
 .room-name { display: flex; gap: 6px; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .room:hover .room-name { color: var(--text); }
 .room-mark { flex: none; width: 1ch; }
 .room[aria-current] .room-name { color: var(--text); font-size: 15px; font-weight: 500; }

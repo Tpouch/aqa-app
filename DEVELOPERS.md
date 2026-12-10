@@ -208,7 +208,7 @@ only `échec : vérifie l'URL et le secret`:
 | | |
 |---|---|
 | `POST/GET/DELETE /api/v1/session` | Log in (5 attempts per minute), state, log out |
-| `GET/POST /api/v1/devices` (key: GET) | List (+ unknown boards), add → token |
+| `GET/POST /api/v1/devices` (key: GET) | List (+ unknown boards), add → token. `simulated: true` on add registers a simulated board (default false): shown only in School mode, never notified (ntfy, webhook), hidden from the MCP tools |
 | `GET/PATCH/DELETE /api/v1/devices/{id}` (key: GET) | Detail; update `name` and/or `sound_calibration` (`{ snd_ref, db_ref }` or `null`); delete (with its measurements) |
 | `POST /api/v1/devices/{id}/token` | New token |
 | `GET /api/v1/devices/{id}/frames?from&to&limit` (key) | Raw measurements |

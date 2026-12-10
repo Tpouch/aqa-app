@@ -73,6 +73,7 @@ export interface DeviceSummary {
   latest: FrameRow | null;
   sound_calibration: SoundCalibration | null;
   open_alerts: number;
+  simulated: boolean; // shown only in School mode, never notifies
 }
 
 export const ALERT_KINDS = [

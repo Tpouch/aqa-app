@@ -134,6 +134,10 @@ const MIGRATIONS: string[] = [
   );
   INSERT INTO webhook (id) VALUES (1);
   `,
+  `
+  -- School mode: simulated boards are shown only in School mode and never notify.
+  ALTER TABLE devices ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export type Db = DatabaseSync;

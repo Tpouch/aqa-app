@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RoomList } from "../components/RoomList";
+import { SimTag } from "../components/SimTag";
+import { ModeTag } from "../components/ModeTag";
 import { SessionTools } from "../components/Sidebar";
 import { Skeleton } from "../components/ui";
 import { parseRoute } from "../routes";
@@ -107,16 +109,17 @@ export function TopBar({ devices, device, onDevice, now }: {
   return (
     <header className="mb-top">
       <span className="mb-brand" aria-hidden>AQA</span>
+      <ModeTag />
       {device && (
         <div className="mb-device">
           <span className={device.online ? "tone-good" : "muted"} aria-hidden>{device.online ? "●" : "○"}</span>
           {several ? (
             <button ref={trigger} type="button" className="mb-switch" aria-haspopup="dialog"
                     aria-label={t().mobile.switchRoom(device.name)} onClick={() => setOpen(true)}>
-              <span className="mb-name">{device.name}</span><span aria-hidden> ▾</span>
+              <span className="mb-name">{device.name}</span><SimTag device={device} /><span aria-hidden> ▾</span>
             </button>
           ) : (
-            <span className="mb-name">{device.name}</span>
+            <><span className="mb-name">{device.name}</span><SimTag device={device} /></>
           )}
           {elsewhere > 0 && (
             <span className="tone-bad mb-elsewhere">

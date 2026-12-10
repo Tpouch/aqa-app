@@ -29,3 +29,11 @@ describe("TopBar", () => {
     expect(out).not.toContain("hors ligne");
   });
 });
+
+describe("TopBar, carte simulée", () => {
+  it("dit que la carte est simulée", () => {
+    const sim = { ...chambre, simulated: true } as DeviceSummary;
+    expect(renderToStaticMarkup(<TopBar devices={[sim]} device={sim} onDevice={() => {}} now={0} />)).toContain("simulée");
+    expect(html([chambre])).not.toContain("simulée");
+  });
+});
