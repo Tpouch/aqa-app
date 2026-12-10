@@ -16,6 +16,7 @@ import { Webhook } from "./webhook.js";
 import { mcpRoutes } from "./mcp/server.js";
 import { appRoutes } from "./routes/app.js";
 import { deviceRoutes } from "./routes/device.js";
+import { simRoutes } from "./routes/sim.js";
 import { sessionRoutes } from "./routes/session.js";
 
 export interface Built {
@@ -70,7 +71,8 @@ export async function buildApp(cfg: Config, opts: { dataDir?: string } = {}): Pr
 
   app.get("/healthz", async () => ({ ok: true }));
   sessionRoutes(app, cfg);
-  deviceRoutes(app, db);
+  deviceRoutes(app, db, cfg.SIM_KEY);
+  simRoutes(app, db, cfg.SIM_KEY);
   appRoutes(app, db, cfg, firmware, notifier, webhook);
   mcpRoutes(app, { db, cfg });
 

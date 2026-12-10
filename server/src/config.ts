@@ -29,6 +29,10 @@ const schema = z.object({
   // Built React app; empty disables static serving (API only).
   WEB_DIR: z.string().default(path.resolve(import.meta.dirname, "../../web/dist")),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  // School mode: boards presenting a token derived from this key are registered as
+  // simulated on first contact (server/src/simkey.ts). Empty = off.
+  SIM_KEY: z.string().optional().transform((v) => v || undefined)
+    .pipe(z.string().min(32, "SIM_KEY must be at least 32 characters").optional()),
   // School mode simulator (server/src/simulator): ten simulated boards, off by default.
   SIMULATOR: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // Physical board the simulated readings derive from; empty = the only physical board.

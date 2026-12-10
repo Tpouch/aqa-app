@@ -4,6 +4,7 @@ import { z } from "zod";
 import { bearerToken, DEVICE_ID_RE, safeEqual, sha256Hex } from "../auth.js";
 import { all, get, now, run, tx, type Db } from "../db.js";
 import { logEvent, onContact, onStatus, redactParams } from "../events.js";
+import { simToken } from "../simkey.js";
 
 const RESEND_AFTER_S = 600; // re-deliver a "sent" command never acked
 const MAX_COMMANDS_PER_RESPONSE = 5;
@@ -44,16 +45,31 @@ const ackBody = z.object({
 
 type DeviceRequest = FastifyRequest<{ Params: { id: string; cid?: string } }>;
 
-export function deviceRoutes(app: FastifyInstance, db: Db) {
-  // Authenticates the board: the bearer token must match the id in the URL.
+// Name of a board registered from the simulator key: its status body's `name` (the room), else its id.
+function simName(body: unknown, id: string): string {
+  const n = (body as { name?: unknown } | null)?.name;
+  return typeof n === "string" && n.trim().length >= 1 && n.trim().length <= 60 ? n.trim() : id;
+}
+
+export function deviceRoutes(app: FastifyInstance, db: Db, simKey?: string) {
+  // Authenticates the board: the bearer token must match the id in the URL. With SIM_KEY,
+  // a token derived from it is a simulated board's: registered on its first call.
   async function authenticate(request: DeviceRequest, reply: FastifyReply) {
     const { id } = request.params;
     if (!DEVICE_ID_RE.test(id)) {
       return reply.code(404).send({ error: "unknown device id format" });
     }
     const token = bearerToken(request);
-    const device = get<{ token_hash: string; last_seen: number | null }>(db,
-      "SELECT token_hash, last_seen FROM devices WHERE id = ?", id);
+    const keyOk = !!simKey && !!token && safeEqual(token, simToken(simKey, id));
+    let device = get<{ token_hash: string; last_seen: number | null; simulated: number }>(db,
+      "SELECT token_hash, last_seen, simulated FROM devices WHERE id = ?", id);
+    if (!device && keyOk) {
+      run(db, "INSERT INTO devices (id, name, token_hash, created_at, simulated) VALUES (?, ?, ?, ?, 1)",
+          id, simName(request.body, id), sha256Hex(token!), now());
+      run(db, "DELETE FROM unknown_devices WHERE id = ?", id);
+      request.log.info({ device: id }, "simulated board registered from SIM_KEY");
+      device = { token_hash: sha256Hex(token!), last_seen: null, simulated: 1 };
+    }
     if (!device) {
       const t = now();
       run(db, `INSERT INTO unknown_devices (id, first_seen, last_seen, ip) VALUES (?, ?, ?, ?)
@@ -61,7 +77,8 @@ export function deviceRoutes(app: FastifyInstance, db: Db) {
           id, t, t, request.ip);
       return reply.code(401).send({ error: "device not registered" });
     }
-    if (!token || !safeEqual(sha256Hex(token), device.token_hash)) {
+    const own = !!token && safeEqual(sha256Hex(token), device.token_hash);
+    if (!own && !(device.simulated && keyOk)) {
       return reply.code(401).send({ error: "invalid token" });
     }
     const t = now();
