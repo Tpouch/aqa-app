@@ -692,6 +692,23 @@ describe("notifications", () => {
   });
 });
 
+describe("simulated boards", () => {
+  it("a board is physical by default", async () => {
+    expect((await admin("POST", "/api/v1/devices", { id: "aqa-0000000000A1", name: "Phys" })).statusCode).toBe(201);
+    const list = (await admin("GET", "/api/v1/devices")).json().devices as { id: string; simulated: boolean }[];
+    expect(list.find((d) => d.id === "aqa-0000000000A1")?.simulated).toBe(false);
+  });
+  it("registers a simulated board", async () => {
+    const res = await admin("POST", "/api/v1/devices", { id: "aqa-0000000000A2", name: "Sim", simulated: true });
+    expect(res.statusCode).toBe(201);
+    expect((await admin("GET", "/api/v1/devices/aqa-0000000000A2")).json().simulated).toBe(true);
+  });
+  it("refuses a non-boolean simulated", async () => {
+    const res = await admin("POST", "/api/v1/devices", { id: "aqa-0000000000A3", name: "Bad", simulated: "yes" });
+    expect(res.statusCode).toBe(422);
+  });
+});
+
 describe("logout", () => {
   it("clears the session", async () => {
     const res = await admin("DELETE", "/api/v1/session");

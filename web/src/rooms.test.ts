@@ -7,7 +7,7 @@ const frame = (over: Partial<FrameRow> = {}): FrameRow => ({
 });
 const board = (over: Partial<DeviceSummary> = {}): DeviceSummary => ({
   id: "aqa-A", name: "A", created_at: 0, last_seen: 0, online: true, status: null, status_at: null,
-  latest: frame(), sound_calibration: null, open_alerts: 0, ...over,
+  latest: frame(), sound_calibration: null, open_alerts: 0, simulated: false, ...over,
 });
 
 describe("roomState", () => {
