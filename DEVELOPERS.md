@@ -71,8 +71,8 @@ docker compose up -d --build
 docker compose logs -f app
 ```
 
-The app is published on every interface of the host, port `3090` (port 3000
-inside the container), so a reverse proxy on another machine can reach it at
+The app is published on every interface of the host, port `3090` by default
+(set `HOST_PORT` to change it; port 3000 inside the container), so a reverse proxy on another machine can reach it at
 `http://<host IP>:3090`. Don't forward that port on your router: only the proxy
 should face the Internet. The data (SQLite database and firmware images) lives in the named
 Docker volume `aqa-data`, mounted on `/data`. Docker creates it with the right
@@ -168,6 +168,48 @@ last measurement is older than 2 minutes. Until a board is calibrated, sound is
 shown as a raw amplitude with no zones. The CSV export keeps `snd` and adds
 `snd_db` when calibrated.
 
+## School mode simulator
+
+For the Epitech IoT course, ten simulated boards can run next to the physical
+one. They come from their own service, `simulator` in `docker-compose.yml` (same
+image, its own process), and talk to the app **through the board API**, exactly
+like the firmware: a simulated reading takes the same path as a real one.
+
+- **Turning it on**: set `SIM_KEY` (at least 32 characters, e.g.
+  `openssl rand -hex 32`; on Coolify, one variable feeds both services) and
+  redeploy. Without it, the app works as before and the simulator logs
+  `SIM_KEY not set: simulator off` and stays idle.
+- **Detection**: each board's token is an HMAC of its id with `SIM_KEY`. The
+  app registers a board on its first call with that token, as simulated, named
+  after its room. Only the simulator's ids qualify (`aqa-51A000000001` to
+  `aqa-51A00000000A`: Amphi A, Amphi B, Salle 101, Salle 102, Salle 203,
+  Bibliothèque, Cafétéria, Labo IoT, Salle serveurs, Hall d'entrée), and a
+  physical board's id is never taken over. "Nouveau jeton" does not cut a
+  simulated board off: removing or changing `SIM_KEY` does. Simulated boards show only in
+  School mode and never notify (ntfy, webhook).
+- **Readings**: the simulator reads the physical board through
+  `GET /api/v1/sim/source` (with the key; it never holds the admin password).
+  Every 15 s, each room takes the physical board's reading from a few minutes
+  ago (its own lag), applies its own scale and offset, and adds some noise.
+  When the physical board has sent nothing for 15 minutes, the rooms keep using
+  its last reading, marked stale. With several physical boards, set
+  `SIM_SOURCE`.
+- **Faults**: `offline` (the board goes silent), `sensor` (one metric missing),
+  `co2_spike` (CO₂ up to about +1,600 ppm then back), `weak_wifi` (signal at
+  −90 dBm, one post in three lost and sent later). At random, about one every
+  `SIM_FAULT_EVERY_MIN` minutes across the fleet, 2 to 10 minutes long, at most
+  two boards at once. By hand: **Carte → Simulation** on a simulated board. An
+  `offline` fault opens an alert only past about 8 minutes (3 min to be seen
+  offline, then the rule's 5 min).
+- **Errors**: the simulator never gives up. AQA not answering yet, the source
+  missing or ambiguous, a board refused: each is logged once, and retried at
+  the next tick.
+- **Stopping**: stop the service (or empty `SIM_KEY`); the boards stay
+  registered and go offline. Delete them from the app **with the simulator
+  stopped**, or they come back at its next call, empty.
+- **By hand** (development, against a running app with the same key):
+  `AQA_URL=http://127.0.0.1:3000 SIM_KEY=… npx tsx server/src/simulator/main.ts`.
+
 ## Configuration
 
 | Variable | Default | |
@@ -182,6 +224,13 @@ shown as a raw amplitude with no zones. The CSV export keeps `snd` and adds
 | `TRUST_PROXY` | `true` | Client IP taken from `X-Forwarded-For` |
 | `WEBHOOK_ALLOWED_HOSTS` | empty | Hostnames the alert webhook may post to, comma-separated (bare hostnames). Empty = webhook off |
 | `LOG_LEVEL` | `info` | |
+| `HOST_PORT` | `3090` | Docker Compose only: host port the app is published on (container port 3000) |
+| `SIM_KEY` | empty | App and simulator: shared key of the School mode simulator, at least 32 characters (see [School mode simulator](#school-mode-simulator)); empty = off |
+| `AQA_URL` | `http://app:3000` in compose | Simulator only: where the app answers |
+| `SIM_SOURCE` | empty | Simulator only: physical board the simulated readings derive from; empty = the only physical board |
+| `SIM_COUNT` | `10` | Simulator only: simulated boards, 1 to 10 |
+| `SIM_RANDOM_FAULTS` | `true` | Simulator only: random faults on simulated boards |
+| `SIM_FAULT_EVERY_MIN` | `15` | Simulator only: mean minutes between two random faults across the fleet |
 
 Alert notifications (ntfy) are not configured here: they are set in the web UI
 (**Alertes → Notifications**) and stored in the database.
@@ -207,14 +256,15 @@ only `échec : vérifie l'URL et le secret`:
 | | |
 |---|---|
 | `POST/GET/DELETE /api/v1/session` | Log in (5 attempts per minute), state, log out |
-| `GET/POST /api/v1/devices` (key: GET) | List (+ unknown boards), add → token |
+| `GET/POST /api/v1/devices` (key: GET) | List (+ unknown boards), add → token. `simulated: true` on add registers a simulated board (default false): shown only in School mode, never notified (ntfy, webhook), hidden from the MCP tools |
 | `GET/PATCH/DELETE /api/v1/devices/{id}` (key: GET) | Detail; update `name` and/or `sound_calibration` (`{ snd_ref, db_ref }` or `null`); delete (with its measurements) |
 | `POST /api/v1/devices/{id}/token` | New token |
+| `GET /api/v1/sim/source?id&from&to` | Only with `SIM_KEY` set, `Authorization: Bearer <SIM_KEY>`: the physical board the simulator derives from (`id`, else the only one; 409 if several) → `{ source: { id, name, geohash, latest }, frames }` |
 | `GET /api/v1/devices/{id}/frames?from&to&limit` (key) | Raw measurements |
 | `GET /api/v1/devices/{id}/frames/aggregate?from&to&step` (key) | Averages (`step`: 60, 300, 900, 3600, 10800, 21600, 86400) |
 | `GET /api/v1/devices/{id}/report?from&to[&prev_from][&kind][&tz]` (key) | Report (*Bilan*) of the period [from, to), at most 32 days, compared with [prev_from, from) (default: the same length just before). `kind` = `week`, `month` or `custom` (only changes the wording), `tz` = IANA time zone for the heat map hours (default: the server's) |
 | `GET /api/v1/devices/{id}/events` (key) | Journal |
-| `GET/POST /api/v1/devices/{id}/commands`, `DELETE …/{cid}` | History, send, cancel (if `pending`) |
+| `GET/POST /api/v1/devices/{id}/commands`, `DELETE …/{cid}` | History, send, cancel (if `pending`). `fault` (`{ kind: offline \| sensor \| co2_spike \| weak_wifi, duration_s: 60–3600, metric }`, `metric` only and always for `sensor`) is refused (422) for physical boards |
 | `GET/POST /api/v1/firmware`, `DELETE …/{version}` | Firmware images (multipart upload: `version`, `firmware`, `signature`) |
 | `GET /firmware/{version}/firmware.bin\|sig?exp&sig` | Download by the board, signed link |
 | `GET /api/v1/alert-rules` (key), `PATCH …/{kind}`, `POST …/reset` | Alert rules: list, update `enabled` / `threshold` / `duration_s`, restore defaults |

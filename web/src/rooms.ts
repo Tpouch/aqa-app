@@ -2,6 +2,7 @@ import { METRICS, type DeviceSummary } from "../../server/src/types";
 import { bandOf, metricDef, toDisplay, type Tone } from "./metrics";
 import { t } from "./i18n/dict";
 import { collator } from "./i18n/format";
+import type { Mode } from "./mode";
 
 // One board in the list of rooms: its worst zone right now, in a word.
 export interface RoomState { tone: Tone | "off"; word: string }
@@ -40,4 +41,14 @@ const byName = () => collator({ sensitivity: "base", numeric: true });
 /** Boards by name as a French reader expects ("Étage" next to "étage", "bureau 9" before "bureau 10"). */
 export function sortDevices(list: DeviceSummary[]): DeviceSummary[] {
   return [...list].sort((a, b) => byName().compare(a.name, b.name) || a.id.localeCompare(b.id));
+}
+
+/** Boards this mode shows: simulated ones only in School mode. */
+export function visibleDevices(list: DeviceSummary[], mode: Mode): DeviceSummary[] {
+  return mode === "school" ? list : list.filter((d) => !d.simulated);
+}
+
+/** The board chosen before if it is still shown, else the first one. */
+export function chooseDevice(list: DeviceSummary[], chosen: string): DeviceSummary | undefined {
+  return list.find((d) => d.id === chosen) ?? list[0];
 }

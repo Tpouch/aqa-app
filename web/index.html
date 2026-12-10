@@ -13,6 +13,10 @@
         // Same rule as src/i18n/lang.ts readLang: French unless "en" was chosen
         // (the title follows from main.tsx, once <title> has been parsed).
         try { if (localStorage.getItem("aqa-lang") === "en") document.documentElement.lang = "en"; } catch (e) {}
+        // Same rule as src/mode.ts readMode: normal unless "school" was chosen.
+        var m = "normal";
+        try { if (localStorage.getItem("aqa-mode") === "school") m = "school"; } catch (e) {}
+        document.documentElement.dataset.mode = m;
       })();
     </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

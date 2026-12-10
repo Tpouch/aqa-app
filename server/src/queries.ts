@@ -12,6 +12,7 @@ export interface DeviceDbRow {
   id: string; name: string; created_at: number; last_seen: number | null;
   status_json: string | null; status_at: number | null;
   snd_ref: number | null; db_ref: number | null;
+  simulated: number; // 0 = physical board, 1 = simulated (School mode)
 }
 
 export interface FrameDbRow extends Omit<FrameRow, "ts_estimated" | "stale"> {
@@ -20,14 +21,16 @@ export interface FrameDbRow extends Omit<FrameRow, "ts_estimated" | "stale"> {
 
 export const toFrame = (r: FrameDbRow): FrameRow => ({ ...r, ts_estimated: !!r.ts_estimated, stale: !!r.stale });
 
-const DEVICE_COLS = "id, name, created_at, last_seen, status_json, status_at, snd_ref, db_ref";
+const DEVICE_COLS = "id, name, created_at, last_seen, status_json, status_at, snd_ref, db_ref, simulated";
 
 export function findDevice(db: Db, id: string): DeviceDbRow | undefined {
   return get<DeviceDbRow>(db, `SELECT ${DEVICE_COLS} FROM devices WHERE id = ?`, id);
 }
 
-export function listDeviceRows(db: Db): DeviceDbRow[] {
-  return all<DeviceDbRow>(db, `SELECT ${DEVICE_COLS} FROM devices ORDER BY name`);
+/** Every board; `physicalOnly` leaves out the simulated ones (School mode). */
+export function listDeviceRows(db: Db, opts: { physicalOnly?: boolean } = {}): DeviceDbRow[] {
+  const where = opts.physicalOnly ? " WHERE simulated = 0" : "";
+  return all<DeviceDbRow>(db, `SELECT ${DEVICE_COLS} FROM devices${where} ORDER BY name`);
 }
 
 export function calibrationOf(d: DeviceDbRow): SoundCalibration | null {
@@ -48,6 +51,7 @@ export function deviceSummary(db: Db, d: DeviceDbRow): DeviceSummary {
     status_at: d.status_at,
     latest: latest ? toFrame(latest) : null,
     sound_calibration: calibrationOf(d),
+    simulated: !!d.simulated,
     open_alerts: get<{ n: number }>(db,
       "SELECT COUNT(*) AS n FROM alerts WHERE device_id = ? AND ended_at IS NULL", d.id)!.n,
   };

@@ -6,6 +6,8 @@ export const en: Dict = {
     toTheme: (light: boolean) => `Switch to ${light ? "light" : "dark"} theme`,
     theme: (light: boolean) => (light ? "light" : "dark"),
     logout: "log out",
+    toMode: (school: boolean) => (school ? "Switch to School mode" : "Back to normal mode"),
+    mode: (school: boolean) => (school ? "School" : "normal"),
   },
   time: { never: "never", justNow: "just now", d: "d" },
   tabs: { mesures: "Measures", bilan: "Report", alertes: "Alerts", carte: "Board", reglages: "Settings", infos: "Info", ajouter: "Add a board" },
@@ -13,6 +15,7 @@ export const en: Dict = {
     label: {
       status: "Status report", restart: "Restart", rollback: "Roll back to the previous firmware",
       geohash: "Location change", config: "Settings", ota: "Firmware update", wifi: "Wi-Fi change",
+      fault: "Simulated fault",
     },
     state: { pending: "Waiting", sent: "Sent", in_progress: "In progress", completed: "Done", failed: "Failed" },
   },
@@ -34,6 +37,7 @@ export const en: Dict = {
     offline: "offline",
     noReading: "no reading",
     good: "good",
+    simulated: "simulated",
   },
   shell: {
     sidebar: "Board and readings",
@@ -248,6 +252,16 @@ export const en: Dict = {
     sendTestCap: "Send a test",
   },
   card: {
+    fault: {
+      title: "Simulation",
+      kind: "Fault",
+      kinds: { offline: "Offline", sensor: "Silent sensor", co2_spike: "CO₂ spike", weak_wifi: "Weak Wi-Fi" },
+      metric: "Sensor",
+      duration: "Duration",
+      minutes: (n: number) => `${n} min`,
+      submit: "Trigger the fault",
+      note: "An offline fault shorter than about 8 minutes opens no alert.",
+    },
     online: "online",
     contact: (ago: string) => `, contact ${ago}`,
     refreshTitle: "The board sends back its status (Wi-Fi, sensors, memory).",

@@ -18,7 +18,7 @@ import {
   toFrame, type FrameDbRow,
 } from "../queries.js";
 import { readNotify, TEST_MESSAGE, type Notifier } from "../notify.js";
-import { ALERT_KINDS } from "../types.js";
+import { ALERT_KINDS, FAULT_KINDS, METRICS } from "../types.js";
 import { hostAllowed, readWebhook, testPayload, type Webhook } from "../webhook.js";
 import type {
   CommandRow, DeviceStatus, EventRow, FirmwareRow, UnknownDevice,
@@ -98,6 +98,16 @@ const commandBody = z.discriminatedUnion("type", [
     params: z.object({ geohash: z.string().regex(/^[0-9b-hjkmnp-z]{1,12}$/, "invalid geohash") }),
   }),
   z.object({ type: z.literal("ota"), params: z.object({ version: z.string().regex(VERSION_RE) }) }),
+  // Simulated boards only (School mode): checked in the route.
+  z.object({
+    type: z.literal("fault"),
+    params: z.object({
+      kind: z.enum(FAULT_KINDS),
+      duration_s: z.number().int().min(60).max(3600),
+      metric: z.enum(METRICS).optional(),
+    }).strict().refine((p) => (p.kind === "sensor") === (p.metric !== undefined),
+      "metric is required for a sensor fault, and only for it"),
+  }),
   z.object({
     type: z.literal("wifi"),
     params: z.union([
@@ -336,12 +346,13 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
         id: z.string().trim().toUpperCase().transform((s) => s.replace(/^AQA-/, "aqa-"))
           .pipe(z.string().regex(DEVICE_ID_RE, "id must look like aqa-24A160B3C8F0")),
         name: z.string().trim().min(1).max(60),
+        simulated: z.boolean().optional(),
       }).safeParse(request.body);
       if (!body.success) return reply.code(422).send({ error: body.error.issues[0]?.message });
       if (findDevice(db, body.data.id)) return reply.code(409).send({ error: "device already registered" });
       const token = newDeviceToken();
-      run(db, "INSERT INTO devices (id, name, token_hash, created_at) VALUES (?, ?, ?, ?)",
-          body.data.id, body.data.name, sha256Hex(token), now());
+      run(db, "INSERT INTO devices (id, name, token_hash, created_at, simulated) VALUES (?, ?, ?, ?, ?)",
+          body.data.id, body.data.name, sha256Hex(token), now(), body.data.simulated ? 1 : 0);
       run(db, "DELETE FROM unknown_devices WHERE id = ?", body.data.id);
       // The token is only ever shown here; the database keeps its hash.
       return reply.code(201).send({ device: deviceSummary(db, findDevice(db, body.data.id)!), token });
@@ -464,6 +475,9 @@ export function appRoutes(app: FastifyInstance, db: Db, cfg: Config, firmware: F
         const refusal = otaRefusal(version, p.data.id);
         if (refusal) return reply.code(422).send({ error: refusal });
         params = { version, ...firmware.signedUrls(cfg.PUBLIC_URL, version, now()) };
+      }
+      if (body.data.type === "fault" && !findDevice(db, p.data.id)!.simulated) {
+        return reply.code(422).send({ error: "fault commands are only for simulated boards" });
       }
       if (body.data.type === "wifi") {
         const target = findDevice(db, p.data.id)!;

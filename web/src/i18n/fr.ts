@@ -5,6 +5,8 @@ export const fr = {
     toTheme: (light: boolean) => `Passer au thème ${light ? "clair" : "sombre"}`,
     theme: (light: boolean) => (light ? "clair" : "sombre"),
     logout: "déconnexion",
+    toMode: (school: boolean) => (school ? "Passer en mode School" : "Revenir au mode normal"),
+    mode: (school: boolean) => (school ? "School" : "normal"),
   },
   time: { never: "jamais", justNow: "à l'instant", d: "j" },
   tabs: { mesures: "Mesures", bilan: "Bilan", alertes: "Alertes", carte: "Carte", reglages: "Réglages", infos: "Infos", ajouter: "Ajouter une carte" },
@@ -12,6 +14,7 @@ export const fr = {
     label: {
       status: "Rapport d'état", restart: "Redémarrage", rollback: "Retour au firmware précédent",
       geohash: "Changement de position", config: "Paramètres", ota: "Mise à jour du firmware", wifi: "Changement de Wi-Fi",
+      fault: "Panne simulée",
     },
     state: { pending: "En attente", sent: "Transmise", in_progress: "En cours", completed: "Terminée", failed: "Échec" },
   },
@@ -33,6 +36,7 @@ export const fr = {
     offline: "hors ligne",
     noReading: "aucune mesure",
     good: "bon",
+    simulated: "simulée",
   },
   shell: {
     sidebar: "Carte et relevés",
@@ -247,6 +251,16 @@ export const fr = {
     sendTestCap: "Envoyer un test",
   },
   card: {
+    fault: {
+      title: "Simulation",
+      kind: "Panne",
+      kinds: { offline: "Hors ligne", sensor: "Capteur muet", co2_spike: "Pic de CO₂", weak_wifi: "Wi-Fi faible" },
+      metric: "Capteur",
+      duration: "Durée",
+      minutes: (n: number) => `${n} min`,
+      submit: "Déclencher la panne",
+      note: "Une panne « hors ligne » de moins de 8 minutes environ n'ouvre pas d'alerte.",
+    },
     online: "en ligne",
     contact: (ago: string) => `, contact ${ago}`,
     refreshTitle: "La carte renvoie son état (Wi-Fi, capteurs, mémoire).",

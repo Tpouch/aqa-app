@@ -25,3 +25,7 @@ describe("AQA_TZ", () => {
     expect(() => loadConfig({ ...base, AQA_TZ: "Mars/Olympus" })).toThrow(/AQA_TZ/);
   });
 });
+
+describe("simulator variables", () => {
+  it("belong to the simulator service now", () => expect(loadConfig(base)).not.toHaveProperty("SIMULATOR"));
+});
